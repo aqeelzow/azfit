@@ -1,0 +1,3 @@
+Depth Anything V2 Small, by Lihe Yang et al. (https://github.com/DepthAnything/Depth-Anything-V2).
+Core ML conversion by Apple (https://huggingface.co/apple/coreml-depth-anything-v2-small), Float16, unmodified.
+Licensed under the Apache License 2.0: see DepthAnythingV2-LICENSE.txt.
