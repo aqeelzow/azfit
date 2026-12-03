@@ -219,6 +219,15 @@ enum Schema {
                     ALTER TABLE nutrition_target ADD COLUMN water_ml INTEGER;
                     """)
         }
+        // Carbs, macros as percents, and micronutrient goals the person changed.
+        migrator.registerMigration("v7 macro and micronutrient goals") { db in
+            try db.execute(
+                sql: """
+                    ALTER TABLE nutrition_target ADD COLUMN carbs_g INTEGER;
+                    ALTER TABLE nutrition_target ADD COLUMN macro_percent TEXT;
+                    ALTER TABLE nutrition_target ADD COLUMN micro_goals TEXT;
+                    """)
+        }
         return migrator
     }
 

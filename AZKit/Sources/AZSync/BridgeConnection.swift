@@ -45,14 +45,24 @@ public final class BridgeConnection {
     @ObservationIgnored public var store: AZStore?
     /// When the last sync finished.
     public private(set) var lastSynced: Date?
+    /// How many questions Div is still working on. The app asks iOS for background time while there are any.
+    public private(set) var answering = 0
+    public var isAnswering: Bool { answering > 0 }
 
     @ObservationIgnored private let storage: any PairingStorage
     @ObservationIgnored private var link: BridgeLink?
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private let retryDelays: [Duration]
+    /// How long a dropped question waits for the Mac to come back before giving up. Time the app spends suspended
+    /// barely counts, so an answer is still collected after a long break.
+    @ObservationIgnored private let patience: Duration
 
-    public init(storage: any PairingStorage, phoneName: String, retryDelays: [Duration] = [.seconds(3), .seconds(10), .seconds(30)]) {
+    public init(
+        storage: any PairingStorage, phoneName: String, retryDelays: [Duration] = [.seconds(3), .seconds(10), .seconds(30)],
+        patience: Duration = .seconds(90)
+    ) {
+        self.patience = patience
         self.storage = storage
         self.phoneName = phoneName
         self.retryDelays = retryDelays
@@ -116,11 +126,45 @@ public final class BridgeConnection {
     /// on the bridge, so it fails if that sync does.
     public func ask(_ job: Job) async throws -> Outcome {
         switch job {
-        case .sync, .estimateMeal, .reviseMeal: break
+        case .sync, .estimateMeal, .reviseMeal, .people, .restore: break
         case .sessionReview: try await sync()
         case .chat: try? await sync()
         }
-        return try await send(job)
+        guard job.asksDiv else { return try await send(job) }
+        answering += 1
+        defer { answering -= 1 }
+        return try await sendUntilAnswered(job)
+    }
+
+    /// Sends one of Div's jobs, and if the connection drops before the answer (the person left the app, the network
+    /// blinked), asks again for the same answer once reconnected.
+    private func sendUntilAnswered(_ job: Job) async throws -> Outcome {
+        guard var link, case .connected = state else {
+            throw BridgeLink.Failure.disconnected(offlineReason ?? "Your Mac isn't connected.")
+        }
+        let request = Request(job: job, person: try store?.profile()?.id)
+        var resends = 0
+        while true {
+            do {
+                return try await link.ask(request)
+            } catch {
+                resends += 1
+                guard resends <= 20 else { throw error }
+                link = try await replacement(for: link, otherwise: error)
+            }
+        }
+    }
+
+    /// The next connected link after `dead`, or `error` when none comes within `patience`.
+    private func replacement(for dead: BridgeLink, otherwise error: any Error) async throws -> BridgeLink {
+        let step = Duration.milliseconds(100)
+        var waited = Duration.zero
+        while waited < patience, code != nil {
+            if let link, link !== dead, case .connected = state { return link }
+            try await Task.sleep(for: step)
+            waited += step
+        }
+        throw error
     }
 
     /// Sends the phone's new rows to the bridge and brings back the bridge's (Div's changes), until both are caught up.
@@ -141,6 +185,27 @@ public final class BridgeConnection {
     }
 
     static let bridgePeer = "bridge"
+
+    /// The people this Mac keeps data for, for signing in on a new phone.
+    public func people() async throws -> [PersonSummary] {
+        switch try await send(.people) {
+        case .people(let people): return people
+        case .failed(let reason): throw BridgeLink.Failure.disconnected(reason)
+        default: throw BridgeLink.Failure.disconnected("The bridge didn't list anyone.")
+        }
+    }
+
+    /// Signs in as `person` on this phone: copies everything the Mac holds for them here, then syncs as usual.
+    public func restore(_ person: UUID) async throws {
+        guard let store else { return }
+        switch try await send(.restore, person: person) {
+        case .restored(let reply):
+            try store.restore(reply.snapshot, phoneSeqOnBridge: reply.phoneReceived, from: Self.bridgePeer)
+            try await sync()
+        case .failed(let reason): throw BridgeLink.Failure.disconnected(reason)
+        default: throw BridgeLink.Failure.disconnected("The bridge didn't send your data.")
+        }
+    }
 
     private func send(_ job: Job, person: UUID? = nil) async throws -> Outcome {
         guard let link, case .connected = state else {

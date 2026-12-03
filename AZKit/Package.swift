@@ -28,6 +28,6 @@ let package = Package(
         .testTarget(name: "AZModelTests", dependencies: ["AZModel"]),
         .testTarget(name: "AZMathTests", dependencies: ["AZMath"]),
         .testTarget(name: "AZStoreTests", dependencies: ["AZStore", "AZModel"]),
-        .testTarget(name: "AZSyncTests", dependencies: ["AZSync", "AZModel"]),
+        .testTarget(name: "AZSyncTests", dependencies: ["AZSync", "AZModel", "AZStore"]),
     ]
 )

@@ -6,7 +6,7 @@ import SwiftUI
 /// the person, their starting targets and a plan from the template for their days (D-028).
 /// Design: design/source/src/Welcome.html, Goal.html, Days.html, Connect.html. About you has no design yet.
 struct OnboardingFlow: View {
-    enum Step: Hashable { case goal, days, about, target, connect }
+    enum Step: Hashable { case goal, days, about, target, connect, signIn }
 
     var onFinish: () -> Void
     @Environment(AppEnvironment.self) private var environment
@@ -15,13 +15,14 @@ struct OnboardingFlow: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            WelcomeView(onStart: { path.append(.goal) }, onSignIn: onFinish)
+            WelcomeView(onStart: { path.append(.goal) }, onSignIn: { path.append(.signIn) })
                 .navigationDestination(for: Step.self) { step in
                     switch step {
                     case .goal: GoalView(pick: $answers.goalPick) { path.append(.days) }
                     case .days: DaysView(weekdays: $answers.weekdays) { path.append(.about) }
                     case .about: AboutYouView(answers: $answers) { path.append(.target) }
                     case .target: TargetStepView(answers: $answers) { path.append(.connect) }
+                    case .signIn: SignInView(onSignedIn: onFinish)
                     case .connect:
                         ConnectView {
                             environment.finishOnboarding(answers.profile, weightKg: answers.weightKg, weekdays: answers.weekdays)
@@ -60,6 +61,7 @@ struct OnboardingAnswers {
 struct WelcomeView: View {
     var onStart: () -> Void = {}
     var onSignIn: () -> Void = {}
+    @Environment(LaunchLanding.self) private var landing: LaunchLanding?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -96,7 +98,7 @@ struct WelcomeView: View {
     private var changesCard: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                DivAvatar(size: 56)
+                DivAvatar(size: 56).launchLanding(landing)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Hi, I'm Div.").font(.az(17, .heavy))
                     Text("Your AI coach.").font(.az(14)).foregroundStyle(AZColor.divMuted)
@@ -502,7 +504,7 @@ struct ConnectView: View {
             StepHeader(progress: 1, trailing: "5 / 5", trailingIsLink: false)
             VStack(alignment: .leading, spacing: 8) {
                 StepTitle(step: 5, title: "Connect Div")
-                Text("Div runs on your Claude plan through AZfit Bridge, a free app on your Mac. No extra AI bill.")
+                Text("Div runs on your ChatGPT plan through AZfit Bridge, a free app on your Mac. No extra AI bill.")
                     .font(.az(15.5)).foregroundStyle(AZColor.muted).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 4)
             }
             .padding(.top, 22)

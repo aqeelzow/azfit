@@ -69,7 +69,11 @@ public final class BridgeLink: Sendable {
 
     /// Sends a job and waits for the bridge's answer.
     public func ask(_ job: Job, person: UUID? = nil) async throws -> Outcome {
-        let request = Request(job: job, person: person)
+        try await ask(Request(job: job, person: person))
+    }
+
+    /// Sends a request and waits for its answer. Sending the same request on a later link asks for the same answer.
+    public func ask(_ request: Request) async throws -> Outcome {
         let channel = try state.withLock { state in
             guard let channel = state.channel else { throw Failure.disconnected(state.closedReason ?? "Not connected.") }
             return channel

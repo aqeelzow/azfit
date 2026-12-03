@@ -89,6 +89,76 @@ public enum Targets {
         return min(max((weightKg * 35 / glass).rounded() * glass, 1500), 4500)
     }
 
+    /// The grams of each macro for a day's target, and the calories they add up to.
+    public struct MacroPlan: Sendable, Equatable {
+        public var proteinG: Int
+        public var carbsG: Int
+        public var fatG: Int
+
+        /// 4 kcal per gram of protein and carbs, 9 per gram of fat.
+        public var kcal: Int { proteinG * 4 + carbsG * 4 + fatG * 9 }
+
+        public init(proteinG: Int, carbsG: Int, fatG: Int) {
+            self.proteinG = proteinG
+            self.carbsG = carbsG
+            self.fatG = fatG
+        }
+    }
+
+    /// Whether the macros add up to the calorie target: within 2%, or how far over or under they are.
+    public enum MacroFit: Sendable, Equatable {
+        case adds
+        case short(Int)
+        case over(Int)
+    }
+
+    /// The grams a day's target means. Percent targets need no weight; gram targets need it for protein (per kg).
+    /// Carbs are what calories are left after protein and fat unless the person typed them.
+    public static func macroPlan(for target: NutritionTarget, weightKg: Double?) -> MacroPlan? {
+        if let split = target.macroPercent { return percentPlan(kcal: target.kcal, split) }
+        guard let weightKg else { return nil }
+        let kcal = Double(target.kcal)
+        let protein = target.proteinGPerKg * weightKg
+        let fat = target.fatG.map(Double.init) ?? kcal * 0.25 / MealMath.kcalPerGram.fat
+        let carbs =
+            target.carbsG.map(Double.init)
+            ?? max(0, kcal - protein * MealMath.kcalPerGram.protein - fat * MealMath.kcalPerGram.fat) / MealMath.kcalPerGram.carbs
+        return MacroPlan(proteinG: Int(protein.rounded()), carbsG: Int(carbs.rounded()), fatG: Int(fat.rounded()))
+    }
+
+    /// Grams from shares of `kcal`.
+    public static func percentPlan(kcal: Int, _ split: MacroSplit) -> MacroPlan {
+        let k = Double(kcal)
+        return MacroPlan(
+            proteinG: Int((k * Double(split.protein) / 100 / MealMath.kcalPerGram.protein).rounded()),
+            carbsG: Int((k * Double(split.carbs) / 100 / MealMath.kcalPerGram.carbs).rounded()),
+            fatG: Int((k * Double(split.fat) / 100 / MealMath.kcalPerGram.fat).rounded()))
+    }
+
+    /// Whether protein, carbs and fat add up to `kcal` (within 2%, and at least 10 kcal).
+    public static func fit(_ plan: MacroPlan, kcal: Int) -> MacroFit {
+        let off = plan.kcal - kcal
+        let tolerance = max(10, Int((Double(kcal) * 0.02).rounded()))
+        if abs(off) <= tolerance { return .adds }
+        return off > 0 ? .over(off) : .short(-off)
+    }
+
+    /// Problems with percent shares: each at least 0, protein and fat above zero, and all adding up to 100.
+    public static func percentProblems(_ split: MacroSplit) -> [String] {
+        var problems: [String] = []
+        let sum = split.protein + split.carbs + split.fat
+        if sum != 100 { problems.append("Protein, carbs and fat need to add up to 100%. They add up to \(sum)%.") }
+        if split.protein <= 0 || split.fat <= 0 || split.carbs < 0 {
+            problems.append("Protein and fat need a share above 0%, and carbs can't be negative.")
+        }
+        return problems
+    }
+
+    /// A micronutrient's goal: the person's own, or the daily value.
+    public static func microGoal(_ micro: Micronutrient, overrides: [String: Double]?) -> Double {
+        overrides?[micro.rawValue] ?? micro.dailyValue
+    }
+
     /// Why targets the person typed can't be saved: impossible numbers only. A low or unusual target is allowed
     /// (it's their call) and Div talks it through instead.
     public static func problems(kcal: Int, proteinG: Int, fatG: Int, waterMl: Int) -> [String] {

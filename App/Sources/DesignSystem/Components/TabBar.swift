@@ -11,29 +11,36 @@ struct TabBar: View {
     static let height: CGFloat = 112
 
     var body: some View {
-        GeometryReader { geo in
-            let width = geo.size.width
-            ZStack(alignment: .topLeading) {
-                TabBarShape()
-                    .fill(AZColor.nav)
-                    .shadow(color: AZColor.navShadow, radius: 9, y: -4)
-                ForEach(Self.tabs, id: \.tab) { item in
-                    tabButton(item).position(x: width / 2 + item.offset, y: 36 + 25)
+        // Liquid glass: the tabs and the quick add button are floating glass that blends where they meet, and the
+        // content scrolls behind them.
+        GlassEffectContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                HStack(spacing: 0) {
+                    ForEach(Self.tabs, id: \.tab) { item in
+                        tabButton(item).frame(maxWidth: .infinity)
+                    }
                 }
+                .padding(.horizontal, 6)
+                .frame(height: 66)
+                .glassEffect(.regular, in: .capsule)
+
                 Button(action: onQuickAdd) {
                     Image(systemName: isQuickAddOpen ? "xmark" : "plus")
                         .font(.system(size: 24, weight: .bold))
                         .contentTransition(.symbolEffect(.replace))
                         .foregroundStyle(.white)
-                        .frame(width: 60, height: 60)
-                        .background(AZColor.accent, in: .rect(cornerRadius: 20, style: .continuous))
+                        .frame(width: 66, height: 66)
+                        .glassEffect(.regular.tint(AZColor.accent).interactive(), in: .rect(cornerRadius: 24, style: .continuous))
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(isQuickAddOpen ? "Close" : "Quick add")
-                .position(x: width / 2, y: 10 + 30)
             }
+            .padding(.horizontal, 16)
         }
-        .frame(height: Self.height)
+        .frame(height: Self.height, alignment: .bottom)
+        // Clear of the home indicator.
+        .padding(.bottom, 34)
     }
 
     private func tabButton(_ item: TabItem) -> some View {
@@ -44,10 +51,10 @@ struct TabBar: View {
             Image(systemName: item.systemImage)
                 .font(.system(size: 21, weight: .medium))
                 .foregroundStyle(isOn ? AZColor.ink : AZColor.faint)
-                .frame(width: 50, height: 50)
+                .frame(height: 52)
                 .overlay(alignment: .bottom) {
                     if isOn {
-                        Capsule().fill(AZColor.accent).frame(width: 16, height: 4).offset(y: 3)
+                        Capsule().fill(AZColor.accent).frame(width: 16, height: 4).offset(y: 4)
                     }
                 }
                 .contentShape(.rect)
@@ -71,28 +78,6 @@ struct TabBar: View {
         TabItem(tab: .eat, systemImage: "fork.knife", label: "Eat", offset: 78),
         TabItem(tab: .body, systemImage: "person", label: "Body", offset: 148),
     ]
-}
-
-/// The bar's outline with the notch for the quick add button, kept centered at any width.
-nonisolated struct TabBarShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let c = rect.midX
-        let w = rect.maxX
-        var p = Path()
-        p.move(to: CGPoint(x: 0, y: 48))
-        p.addCurve(to: CGPoint(x: 24, y: 24), control1: CGPoint(x: 0, y: 34.7), control2: CGPoint(x: 10.7, y: 24))
-        p.addLine(to: CGPoint(x: c - 71, y: 24))
-        p.addCurve(to: CGPoint(x: c - 46, y: 42), control1: CGPoint(x: c - 56, y: 24), control2: CGPoint(x: c - 50, y: 30))
-        p.addCurve(to: CGPoint(x: c, y: 80), control1: CGPoint(x: c - 40, y: 62), control2: CGPoint(x: c - 27, y: 80))
-        p.addCurve(to: CGPoint(x: c + 46, y: 42), control1: CGPoint(x: c + 27, y: 80), control2: CGPoint(x: c + 40, y: 62))
-        p.addCurve(to: CGPoint(x: c + 71, y: 24), control1: CGPoint(x: c + 50, y: 30), control2: CGPoint(x: c + 56, y: 24))
-        p.addLine(to: CGPoint(x: w - 24, y: 24))
-        p.addCurve(to: CGPoint(x: w, y: 48), control1: CGPoint(x: w - 10.7, y: 24), control2: CGPoint(x: w, y: 34.7))
-        p.addLine(to: CGPoint(x: w, y: rect.maxY))
-        p.addLine(to: CGPoint(x: 0, y: rect.maxY))
-        p.closeSubpath()
-        return p
-    }
 }
 
 /// The Monday-to-Sunday strip on Home and Train: done days are lavender with a check, a missed day is struck

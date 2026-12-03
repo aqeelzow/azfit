@@ -875,6 +875,34 @@
    }
   },
   {
+   "id": "single_arm_seated_row",
+   "name": "Single-arm seated row",
+   "pattern": "horizontal_pull",
+   "equipment": "machine",
+   "fatigue_cost": 2,
+   "joint_stress": [],
+   "muscles": {
+    "upper_back": 1.0,
+    "lats": 1.0,
+    "biceps": 0.5,
+    "rear_delts": 0.25
+   }
+  },
+  {
+   "id": "wide_grip_cable_row",
+   "name": "Wide-grip cable row",
+   "pattern": "horizontal_pull",
+   "equipment": "cable",
+   "fatigue_cost": 2,
+   "joint_stress": [],
+   "muscles": {
+    "upper_back": 1.0,
+    "rear_delts": 0.5,
+    "lats": 0.5,
+    "biceps": 0.5
+   }
+  },
+  {
    "id": "t_bar_row",
    "name": "T-bar row",
    "pattern": "horizontal_pull",
@@ -1046,6 +1074,18 @@
   {
    "id": "hammer_curl",
    "name": "Hammer curl",
+   "pattern": "isolation",
+   "equipment": "dumbbell",
+   "fatigue_cost": 1,
+   "joint_stress": [],
+   "muscles": {
+    "biceps": 1.0,
+    "forearms": 1.0
+   }
+  },
+  {
+   "id": "incline_hammer_curl",
+   "name": "Incline dumbbell hammer curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,

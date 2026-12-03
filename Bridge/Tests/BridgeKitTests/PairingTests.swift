@@ -76,6 +76,37 @@ func tempStore() -> PairingStore {
         link.close()
     }
 
+    @Test @MainActor func aQuestionSurvivesThePhoneLeavingAndIsAnsweredOnce() async throws {
+        let store = tempStore()
+        let runs = Mutex(0)
+        let server = BridgeServer(
+            store: store, bridgeName: "Test bridge \(UUID().uuidString.prefix(6))", status: { .ready },
+            handle: { request in
+                runs.withLock { $0 += 1 }
+                try? await Task.sleep(for: .seconds(1))
+                return .chat(ChatReply(reply: "Still here.", model: "test"))
+            })
+        let code = store.newCode(bridgeName: server.bridgeName, hosts: [], port: 0)
+        server.start()
+        defer { server.stop() }
+        let phone = BridgeConnection(storage: MemoryPairingStorage(), phoneName: "iPhone", retryDelays: [.milliseconds(100)])
+        try phone.pair(text: code.text)
+        defer { phone.stop() }
+        for _ in 0..<100 where !phone.isReady { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(phone.isReady)
+
+        let answer = Task { try await phone.ask(.chat(ChatRequest(message: "hi"))) }
+        for _ in 0..<50 where runs.withLock({ $0 }) == 0 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(phone.isAnswering)
+        // Leaving the app closes the connection while Div is still working; coming back reconnects.
+        phone.stop()
+        try await Task.sleep(for: .milliseconds(300))
+        phone.connect()
+        #expect(try await answer.value == .chat(ChatReply(reply: "Still here.", model: "test")))
+        #expect(runs.withLock { $0 } == 1)
+        #expect(!phone.isAnswering)
+    }
+
     @Test func theAddressInTheCodeWorksWithoutBonjour() async throws {
         let store = tempStore()
         let server = BridgeServer(store: store, bridgeName: "Test bridge", status: { .signedOut }, handle: { _ in .failed("x") })
@@ -116,6 +147,19 @@ func tempStore() -> PairingStore {
 
 /// The phone's data reaches the bridge, Div answers from it, and its changes come back to the phone.
 @Suite struct PhoneJobsTests {
+    @Test func aSecondPhoneOnTheAccountDoesntSkipTheFirstOnesWrites() async throws {
+        let people = PeopleStores(folder: FileManager.default.temporaryDirectory.appending(path: "azfit-people-\(UUID().uuidString)"))
+        let jobs = PhoneJobs(div: { throw CancellationError() }, people: people)
+        let person = UUID()
+        func received(after lastSeq: Int64) async throws -> Int64 {
+            let push = SyncPush(batch: SyncBatch(rows: [], lastSeq: lastSeq, more: false), since: 0)
+            guard case .synced(let pull) = await jobs.handle(Request(job: .sync(push), person: person)) else { throw CancellationError() }
+            return pull.received
+        }
+        #expect(try await received(after: 500) == 500)
+        #expect(try await received(after: 48) == 48)
+    }
+
     @Test func syncThenChatSavesDivsChangesAndTheyComeBack() async throws {
         let phone = try AZStore.inMemory()
         try phone.start(
@@ -230,7 +274,7 @@ func tempStore() -> PairingStore {
     @Test func mealPhotoSaysWhyItCouldntRun() async {
         let jobs = PhoneJobs(div: { throw ClaudeError.notInstalled }, people: PeopleStores(folder: FileManager.default.temporaryDirectory))
         let photo = MealPhotoRequest(photo: Data([1]), mediaType: .jpeg)
-        #expect(await jobs.handle(Request(job: .estimateMeal(photo))) == .failed("Claude Code isn't installed on your Mac."))
+        #expect(await jobs.handle(Request(job: .estimateMeal(photo))) == .failed("Codex isn't installed on your Mac."))
     }
 
     @Test func syncNeedsAPerson() async {

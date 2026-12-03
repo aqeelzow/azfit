@@ -1,10 +1,11 @@
 import AZModel
+import AZStore
 import AZSync
 import BridgeKit
 import Foundation
 
 // div: run Div's jobs by hand, run the evals, and serve chat's read tools to Claude.
-// Each job uses some of your Claude plan's usage (your own `claude` login, never an API key).
+// Each job uses some of your ChatGPT plan's usage (your own `claude` login, never an API key).
 
 let usage = """
     Usage: div <command> [options]
@@ -18,6 +19,8 @@ let usage = """
       eval    [job] [filter]         run the evals for one job (e.g. chat, estimate-meal) or all of them
       tools   --data f --tools f [--log f]   serve the read tools over MCP on stdin/stdout (Claude starts this)
       weekly  [--week YYYY-MM-DD]    run the Sunday review now for everyone paired (default: the last Sunday)
+      people                         list everyone with data on this Mac
+      plan    <person> <file> [--name n]   replace a person's plan with a PlanSpec JSON file (and set their name)
       serve   [--pair]               be the bridge for the phone, like the menu bar app (and run Sunday reviews); --pair prints a pairing code
 
     Options: --json prints the full result. --ask-first turns off everything Div may do without asking.
@@ -87,7 +90,7 @@ func printRun(_ run: RunInfo) {
     let executable = URL(filePath: CommandLine.arguments[0]).standardizedFileURL
     let path = executable.path.hasPrefix("/") ? executable.path : FileManager.default.currentDirectoryPath + "/" + executable.path
     return Div(
-        files: try DivFiles.locate(), claude: try ClaudeCLI.locate(), autonomy: flag("--ask-first") ? .askFirst : .standard,
+        files: try DivFiles.locate(), claude: try CodexCLI.locate(), autonomy: flag("--ask-first") ? .askFirst : .standard,
         toolServer: [path, "tools"])
 }
 
@@ -213,7 +216,7 @@ do {
         let pair = flag("--pair")
         let div = try makeDiv()
         let files = div.files
-        let cli = try ClaudeCLI.locate()
+        let cli = try CodexCLI.locate()
         let store = PairingStore.standard()
         let name = (Host.current().localizedName ?? "Mac") + " (div serve)"
         let jobs = PhoneJobs(
@@ -228,6 +231,8 @@ do {
                 case .sessionReview(let review): print("session review: workout \(review.workoutID)")
                 case .estimateMeal(let photo): print("meal photo: \(photo.photo.count / 1024) KB")
                 case .reviseMeal(let revision): print("meal answer: \(revision.answer)")
+                case .people: print("listing people for sign-in")
+                case .restore: print("restoring \(request.person?.uuidString.prefix(8) ?? "?") on a phone")
                 }
                 let outcome = await jobs.handle(request)
                 switch outcome {
@@ -236,6 +241,8 @@ do {
                 case .sessionReviewed(let reply):
                     print("reviewed: \(reply.note) (\(reply.applied) applied, \(reply.proposed) to check)")
                 case .mealEstimated(let reply): print("meal: \(reply.estimate.mealName), \(reply.totals.kcal) kcal")
+                case .people(let people): print("people: \(people.count)")
+                case .restored(let reply): print("restored: \(reply.snapshot.rows.count) rows to the phone")
                 case .failed(let why): print("failed: \(why)")
                 }
                 return outcome
@@ -244,7 +251,7 @@ do {
                 print("listening on \(snapshot.port.map(String.init) ?? "-"), phones: \(snapshot.phones.map(\.name))")
                 if let problem = snapshot.problem { print(problem) }
             })
-        print("Claude: \(await cli.authStatus().label)")
+        print("GPT-6.2 Astra: \(await cli.authStatus().label)")
         if pair {
             let host = ProcessInfo.processInfo.hostName
             let code = store.newCode(bridgeName: name, hosts: host.isEmpty ? [] : [host], port: BridgeService.preferredPort)
@@ -275,6 +282,29 @@ do {
             }
         }
 
+    case "people":
+        let people = PeopleStores.standard()
+        for id in people.people() {
+            let store = try people.store(for: id)
+            guard let profile = try store.profile() else { continue }
+            print(
+                "\(id.uuidString.lowercased())  \(profile.name ?? "(no name)")  \(profile.goal.rawValue), \(profile.trainingDays) days, "
+                    + "joined \(Day.string(profile.createdAt)), last active \(try store.lastActiveDay() ?? "-")")
+        }
+
+    case "plan":
+        guard args.count >= 2, let id = UUID(uuidString: args[0]) else { fail("plan needs a person ID and a file") }
+        let name = option("--name")
+        let spec = try DivJSON.decode(PlanSpec.self, from: Data(contentsOf: URL(filePath: args[1])))
+        let people = PeopleStores.standard()
+        guard people.people().contains(id) else { fail("No one with that ID on this Mac. Try `div people`.") }
+        let store = try people.store(for: id)
+        try store.replacePlan(spec)
+        if let name { try store.setName(name) }
+        print(
+            "Plan replaced: \(spec.sessions.map { "\(PlannedSession.weekdayNames[$0.weekday - 1]) \($0.name)" }.joined(separator: ", ")).")
+        print("The phone picks it up on its next sync.")
+
     case "eval":
         let div = try makeDiv()
         let jobs = args.first.flatMap(DivJob.init(rawValue:)).map { [$0] } ?? DivJob.allCases
@@ -282,7 +312,7 @@ do {
         let evals = DivEvals(div: div)
         let scenarios = evals.scenarios(jobs: jobs, filter: args.first)
         if scenarios.isEmpty { fail("no scenarios match") }
-        print("Running \(scenarios.count) scenarios through your Claude plan...\n")
+        print("Running \(scenarios.count) scenarios through your ChatGPT plan...\n")
         let outcomes = await evals.run(scenarios) { o in
             print("\(o.passed ? "PASS" : "FAIL")  \(o.job.rawValue)/\(o.name): \(o.summary)")
             for d in o.details where !o.passed || d.hasPrefix("refused") { print("        \(d)") }

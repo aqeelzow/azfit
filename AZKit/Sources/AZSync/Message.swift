@@ -80,6 +80,51 @@ public enum Job: Sendable, Equatable {
     case estimateMeal(MealPhotoRequest)
     /// Revise an estimate with the person's answer to Div's question, without the photo.
     case reviseMeal(MealRevisionRequest)
+    /// Who has an account on this Mac, for signing in on a new phone.
+    case people
+    /// Everything the bridge holds for the request's person, to restore them on this phone.
+    case restore
+
+    /// A job Div works on: it takes a while and must not run twice. If the connection drops first, the phone asks
+    /// again with the same request ID and the bridge hands over the one answer.
+    public var asksDiv: Bool {
+        switch self {
+        case .chat, .sessionReview, .estimateMeal, .reviseMeal: true
+        case .sync, .people, .restore: false
+        }
+    }
+}
+
+/// A person the bridge keeps data for, as the sign-in list shows them.
+public struct PersonSummary: Codable, Sendable, Equatable, Identifiable {
+    public var id: UUID
+    public var name: String?
+    public var goal: Goal
+    public var trainingDays: Int
+    /// The day they started.
+    public var joined: String
+    /// The latest day anything was logged.
+    public var lastActive: String?
+
+    public init(id: UUID, name: String?, goal: Goal, trainingDays: Int, joined: String, lastActive: String?) {
+        self.id = id
+        self.name = name
+        self.goal = goal
+        self.trainingDays = trainingDays
+        self.joined = joined
+        self.lastActive = lastActive
+    }
+}
+
+/// A person's whole database, and how far the bridge got with a phone's writes (so the new phone numbers after it).
+public struct RestoreReply: Codable, Sendable, Equatable {
+    public var snapshot: SyncBatch
+    public var phoneReceived: Int64
+
+    public init(snapshot: SyncBatch, phoneReceived: Int64) {
+        self.snapshot = snapshot
+        self.phoneReceived = phoneReceived
+    }
 }
 
 /// Div's meal estimate with the totals added up in code (D-010). Log `totals`, never the model's own sums.
@@ -157,6 +202,8 @@ public enum Outcome: Sendable, Equatable {
     case sessionReviewed(SessionReviewReply)
     /// The answer to `estimateMeal` and `reviseMeal`.
     case mealEstimated(MealEstimateReply)
+    case people([PersonSummary])
+    case restored(RestoreReply)
     /// The job couldn't run: Claude is signed out, timed out, or answered something invalid.
     case failed(String)
 }
@@ -244,6 +291,8 @@ extension Job: Codable {
         case "session_review": self = .sessionReview(try container.decode(SessionReviewRequest.self, forKey: .sessionReview))
         case "estimate_meal": self = .estimateMeal(try container.decode(MealPhotoRequest.self, forKey: .estimateMeal))
         case "revise_meal": self = .reviseMeal(try container.decode(MealRevisionRequest.self, forKey: .reviseMeal))
+        case "people": self = .people
+        case "restore": self = .restore
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown job \(other)")
         }
@@ -267,13 +316,15 @@ extension Job: Codable {
         case .reviseMeal(let request):
             try container.encode("revise_meal", forKey: .kind)
             try container.encode(request, forKey: .reviseMeal)
+        case .people: try container.encode("people", forKey: .kind)
+        case .restore: try container.encode("restore", forKey: .kind)
         }
     }
 }
 
 extension Outcome: Codable {
     private enum Keys: String, CodingKey {
-        case kind, chat, synced, error, sessionReviewed, mealEstimated
+        case kind, chat, synced, error, sessionReviewed, mealEstimated, people, restored
     }
 
     public init(from decoder: any Decoder) throws {
@@ -283,6 +334,8 @@ extension Outcome: Codable {
         case "synced": self = .synced(try container.decode(SyncPull.self, forKey: .synced))
         case "session_reviewed": self = .sessionReviewed(try container.decode(SessionReviewReply.self, forKey: .sessionReviewed))
         case "meal_estimated": self = .mealEstimated(try container.decode(MealEstimateReply.self, forKey: .mealEstimated))
+        case "people": self = .people(try container.decode([PersonSummary].self, forKey: .people))
+        case "restored": self = .restored(try container.decode(RestoreReply.self, forKey: .restored))
         case "failed": self = .failed(try container.decode(String.self, forKey: .error))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown outcome \(other)")
@@ -295,6 +348,12 @@ extension Outcome: Codable {
         case .chat(let reply):
             try container.encode("chat", forKey: .kind)
             try container.encode(reply, forKey: .chat)
+        case .people(let people):
+            try container.encode("people", forKey: .kind)
+            try container.encode(people, forKey: .people)
+        case .restored(let reply):
+            try container.encode("restored", forKey: .kind)
+            try container.encode(reply, forKey: .restored)
         case .synced(let pull):
             try container.encode("synced", forKey: .kind)
             try container.encode(pull, forKey: .synced)

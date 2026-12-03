@@ -37,10 +37,12 @@ targets:
     sources:
       - path: App/Sources
       - path: App/Resources
+      - path: App/Shared
     dependencies:
       - package: AZKit
         products: [AZModel, AZMath, AZStore, AZSync]
       - sdk: HealthKit.framework
+      - target: AZfitWidgets
     entitlements:
       path: App/AZfit.entitlements
       properties:
@@ -53,6 +55,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        NSSupportsLiveActivities: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [Figtree-Variable.ttf] # resources are flattened into the bundle root
         ITSAppUsesNonExemptEncryption: false
@@ -74,6 +77,25 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
 
+  AZfitWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/Widgets
+      - path: App/Shared
+    info:
+      path: App/Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: AZfit
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.azfit.app.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
   AZfitTests:
     type: bundle.unit-test
     platform: iOS

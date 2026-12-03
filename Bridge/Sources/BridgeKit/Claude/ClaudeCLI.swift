@@ -45,30 +45,21 @@ public struct ClaudeCLI: ClaudeRunning {
     }
 
     public func run(_ call: ClaudeCall) async throws -> ClaudeReply {
-        // An empty folder, so no CLAUDE.md or project files are picked up. Deleted afterwards with everything in it.
-        let workDir = FileManager.default.temporaryDirectory.appending(path: "azfit-job-\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-        defer { try? FileManager.default.removeItem(at: workDir) }
-
-        for (name, data) in call.files {
-            guard !name.contains("/"), !name.hasPrefix(".") else { throw ClaudeError.failed("bad file name \"\(name)\"") }
-            try data.write(to: workDir.appending(path: name))
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: workDir.appending(path: name).path)
+        try await withJobDirectory(call) { workDir in
+            let (status, stdout, stderr) = try await runJobProcess(
+                executable,
+                arguments: Self.arguments(for: call, workDir: workDir), in: workDir, input: call.userPrompt, timeout: call.timeout)
+            return try Self.parse(stdout: stdout, stderr: stderr, status: status, model: call.model)
         }
-
-        let (status, stdout, stderr) = try await execute(
-            arguments: Self.arguments(for: call, workDir: workDir), in: workDir, input: call.userPrompt, timeout: call.timeout)
-        var reply = try Self.parse(stdout: stdout, stderr: stderr, status: status, model: call.model)
-        for name in call.collect {
-            if let data = try? Data(contentsOf: workDir.appending(path: name)) { reply.collected[name] = data }
-        }
-        return reply
     }
 
     /// Whether Claude Code is signed in (`claude auth status`), for the bridge's menu and the phone.
     public func authStatus() async -> ClaudeStatus {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        guard let (status, stdout, _) = try? await execute(arguments: ["auth", "status"], in: home, input: "", timeout: .seconds(20)) else {
+        guard
+            let (status, stdout, _) = try? await runJobProcess(
+                executable, arguments: ["auth", "status"], in: home, input: "", timeout: .seconds(20))
+        else {
             return .unknown
         }
         return Self.parseAuthStatus(stdout: stdout, status: status)
@@ -78,60 +69,6 @@ public struct ClaudeCLI: ClaudeRunning {
         guard let object = try? JSONSerialization.jsonObject(with: stdout) as? [String: Any], let loggedIn = object["loggedIn"] as? Bool
         else { return status == 0 ? .unknown : .signedOut }
         return loggedIn ? .ready : .signedOut
-    }
-
-    private func execute(arguments: [String], in workDir: URL, input: String, timeout: Duration) async throws -> (Int32, Data, Data) {
-        let process = Process()
-        process.executableURL = executable
-        process.arguments = arguments
-        process.currentDirectoryURL = workDir
-        // An API key in the environment would switch Claude Code to API billing. Remove it so the run always
-        // uses the signed-in Claude account.
-        var env = ProcessInfo.processInfo.environment
-        env["ANTHROPIC_API_KEY"] = nil
-        env["ANTHROPIC_AUTH_TOKEN"] = nil
-        process.environment = env
-
-        let stdin = Pipe()
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardInput = stdin
-        process.standardOutput = stdout
-        process.standardError = stderr
-
-        // Set before run() so the exit can't be missed. Not waitUntilExit(): it needs a run loop, which Swift's
-        // concurrency threads don't have, so it can wait forever after Claude has exited.
-        let (exits, exited) = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        process.terminationHandler = { finished in
-            exited.yield(finished.terminationStatus)
-            exited.finish()
-        }
-        do {
-            try process.run()
-        } catch {
-            throw ClaudeError.failed("couldn't start \(executable.path): \(error.localizedDescription)")
-        }
-        // Read both pipes while Claude runs, so a full pipe never blocks it. The reads block, so they run on
-        // dispatch threads, not Swift's small pool of concurrency threads.
-        async let output = readAll(stdout.fileHandleForReading)
-        async let errors = readAll(stderr.fileHandleForReading)
-        DispatchQueue.global().async {
-            try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
-            try? stdin.fileHandleForWriting.close()
-        }
-        let timedOut = Atomic<Bool>(false)
-        let watchdog = Task.detached {
-            try await Task.sleep(for: timeout)
-            timedOut.store(true, ordering: .relaxed)
-            process.terminate()
-        }
-        defer { watchdog.cancel() }
-
-        var status: Int32 = -1
-        for await code in exits { status = code }
-        let result = (status, await output, await errors)
-        if timedOut.load(ordering: .relaxed) { throw ClaudeError.timedOut(timeout) }
-        return result
     }
 
     /// Reads the `--output-format json` envelope.
@@ -166,4 +103,81 @@ private func readAll(_ handle: FileHandle) async -> Data {
     await withCheckedContinuation { continuation in
         DispatchQueue.global().async { continuation.resume(returning: (try? handle.readToEnd()) ?? Data()) }
     }
+}
+
+func withJobDirectory(_ call: ClaudeCall, body: (URL) async throws -> ClaudeReply) async throws -> ClaudeReply {
+    // An empty folder, so no CLAUDE.md or project files are picked up. Deleted afterwards with everything in it.
+    let workDir = FileManager.default.temporaryDirectory.appending(path: "azfit-job-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: workDir, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+    defer { try? FileManager.default.removeItem(at: workDir) }
+
+    for (name, data) in call.files {
+        guard !name.contains("/"), !name.hasPrefix(".") else { throw ClaudeError.failed("bad file name \"\(name)\"") }
+        try data.write(to: workDir.appending(path: name))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: workDir.appending(path: name).path)
+    }
+
+    var reply = try await body(workDir)
+    for name in call.collect {
+        if let data = try? Data(contentsOf: workDir.appending(path: name)) { reply.collected[name] = data }
+    }
+    return reply
+}
+
+func runJobProcess(
+    _ executable: URL, arguments: [String], in workDir: URL, input: String, timeout: Duration
+) async throws -> (Int32, Data, Data) {
+    let process = Process()
+    process.executableURL = executable
+    process.arguments = arguments
+    process.currentDirectoryURL = workDir
+    // An API key in the environment would switch Claude Code to API billing. Remove it so the run always
+    // uses the signed-in Claude account.
+    var env = ProcessInfo.processInfo.environment
+    env["OPENAI_API_KEY"] = nil
+    env["CODEX_API_KEY"] = nil
+    env["ANTHROPIC_API_KEY"] = nil
+    env["ANTHROPIC_AUTH_TOKEN"] = nil
+    process.environment = env
+
+    let stdin = Pipe()
+    let stdout = Pipe()
+    let stderr = Pipe()
+    process.standardInput = stdin
+    process.standardOutput = stdout
+    process.standardError = stderr
+
+    // Set before run() so the exit can't be missed. Not waitUntilExit(): it needs a run loop, which Swift's
+    // concurrency threads don't have, so it can wait forever after Claude has exited.
+    let (exits, exited) = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    process.terminationHandler = { finished in
+        exited.yield(finished.terminationStatus)
+        exited.finish()
+    }
+    do {
+        try process.run()
+    } catch {
+        throw ClaudeError.failed("couldn't start \(executable.path): \(error.localizedDescription)")
+    }
+    // Read both pipes while Claude runs, so a full pipe never blocks it. The reads block, so they run on
+    // dispatch threads, not Swift's small pool of concurrency threads.
+    async let output = readAll(stdout.fileHandleForReading)
+    async let errors = readAll(stderr.fileHandleForReading)
+    DispatchQueue.global().async {
+        try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+        try? stdin.fileHandleForWriting.close()
+    }
+    let timedOut = Atomic<Bool>(false)
+    let watchdog = Task.detached {
+        try await Task.sleep(for: timeout)
+        timedOut.store(true, ordering: .relaxed)
+        process.terminate()
+    }
+    defer { watchdog.cancel() }
+
+    var status: Int32 = -1
+    for await code in exits { status = code }
+    let result = (status, await output, await errors)
+    if timedOut.load(ordering: .relaxed) { throw ClaudeError.timedOut(timeout) }
+    return result
 }

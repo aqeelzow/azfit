@@ -157,6 +157,7 @@ struct EatView: View {
 
     private func micronutrients(_ food: FoodSummary?) -> some View {
         let micros = food?.micros ?? [:]
+        let goals = food?.microGoals ?? [:]
         let meals = food?.meals.count ?? 0
         let known = food?.mealsWithMicros ?? 0
         let shown = allMicros ? Micronutrient.allCases : [.fiber, .sugar, .sodium, .potassium, .calcium, .iron]
@@ -167,7 +168,7 @@ struct EatView: View {
                     .font(.az(13.5)).foregroundStyle(AZColor.muted).padding(.top, 4)
             }
             VStack(spacing: 14) {
-                ForEach(shown) { micro in microRow(micro, micros[micro.rawValue] ?? 0) }
+                ForEach(shown) { micro in microRow(micro, micros[micro.rawValue] ?? 0, goal: goals[micro] ?? micro.dailyValue) }
             }
             .padding(.top, 14)
             Button(allMicros ? "Show fewer" : "Show all \(Micronutrient.allCases.count)") {
@@ -179,15 +180,15 @@ struct EatView: View {
         }
     }
 
-    private func microRow(_ micro: Micronutrient, _ amount: Double) -> some View {
-        let fraction = amount / micro.dailyValue
+    private func microRow(_ micro: Micronutrient, _ amount: Double, goal: Double) -> some View {
+        let fraction = amount / goal
         let over = micro.isLimit && fraction > 1
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(micro.title).font(.az(15, .semibold))
                 if micro.isLimit { Text("limit").font(.az(12.5, .semibold)).foregroundStyle(AZColor.faint) }
                 Spacer()
-                Text("\(Self.amount(amount)) / \(Self.amount(micro.dailyValue)) \(micro.unit)")
+                Text("\(Self.amount(amount)) / \(Self.amount(goal)) \(micro.unit)")
                     .font(.az(14, .semibold)).foregroundStyle(over ? AZColor.lagging : AZColor.muted).monospacedDigit()
             }
             MeterBar(value: fraction, color: over ? AZColor.lagging : micro.isLimit ? AZColor.carbs : AZColor.accent, height: 5)

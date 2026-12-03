@@ -1,4 +1,5 @@
 import AZModel
+import AZStore
 import Foundation
 import ImageIO
 import Network
@@ -44,6 +45,17 @@ import UniformTypeIdentifiers
             .request(
                 Request(job: .estimateMeal(MealPhotoRequest(photo: Data([0xFF, 0xD8, 0xFF]), mediaType: .jpeg, note: "half the rice")))),
             .request(Request(job: .reviseMeal(MealRevisionRequest(previous: Self.estimate, question: "Dressing?", answer: "A little")))),
+            .request(Request(job: .people)),
+            .request(Request(job: .restore, person: UUID())),
+            .response(
+                Response(
+                    id: UUID(),
+                    outcome: .people([
+                        PersonSummary(id: UUID(), name: "Aqeel", goal: .cut, trainingDays: 5, joined: "2026-11-26", lastActive: nil)
+                    ]))),
+            .response(
+                Response(
+                    id: UUID(), outcome: .restored(RestoreReply(snapshot: SyncBatch(rows: [], lastSeq: 9, more: false), phoneReceived: 4)))),
             .response(
                 Response(
                     id: UUID(),

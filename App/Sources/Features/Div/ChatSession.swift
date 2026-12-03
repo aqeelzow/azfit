@@ -25,6 +25,9 @@ final class ChatSession {
     private let bridge: BridgeConnection
     /// Called when a reply saved changes on the Mac, so the app syncs them back and screens refresh.
     var onChange: () -> Void = {}
+    /// Called when a message is sent, and with Div's answer, so the app can notify someone who left meanwhile.
+    var onSend: () -> Void = {}
+    var onReply: (String) -> Void = { _ in }
 
     init(bridge: BridgeConnection) {
         self.bridge = bridge
@@ -37,13 +40,15 @@ final class ChatSession {
         entries.append(Entry(kind: .mine(message), date: .now))
         isWaiting = true
         defer { isWaiting = false }
+        onSend()
         do {
             switch try await bridge.ask(.chat(request)) {
             case .chat(let reply):
                 entries.append(Entry(kind: .div(reply), date: .now))
+                onReply(reply.reply)
                 if reply.saved.contains(where: { $0 != nil }) || !reply.remember.isEmpty { onChange() }
             case .failed(let reason): entries.append(Entry(kind: .problem(reason), date: .now))
-            case .synced, .sessionReviewed, .mealEstimated: break
+            case .synced, .sessionReviewed, .mealEstimated, .people, .restored: break
             }
         } catch {
             entries.append(Entry(kind: .problem("\(error)"), date: .now))

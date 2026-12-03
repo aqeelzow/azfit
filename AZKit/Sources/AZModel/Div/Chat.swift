@@ -72,6 +72,10 @@ public struct DivData: Codable, Sendable, Equatable {
         public var waterMl: Int?
         /// The calories before the current target, when there was one.
         public var previousCaloriesKcal: Int?
+        /// The units the person uses: "kg", "lb" or "stone" for body weight, and "kg" or "lb" for lifts. Div writes its
+        /// text in these. The JSON numbers keep their kg names.
+        public var bodyWeightUnit: String?
+        public var liftUnit: String?
     }
 
     public struct Memory: Codable, Sendable, Equatable {

@@ -181,7 +181,8 @@ extension AZStore {
                 $0.startDay == today
                     ? $0
                     : NutritionTarget(
-                        startDay: today, kcal: $0.kcal, proteinGPerKg: $0.proteinGPerKg, source: .div, fatG: $0.fatG, waterMl: $0.waterMl)
+                        startDay: today, kcal: $0.kcal, proteinGPerKg: $0.proteinGPerKg, source: .div, fatG: $0.fatG, waterMl: $0.waterMl,
+                        carbsG: $0.carbsG, macroPercent: $0.macroPercent, microGoals: $0.microGoals)
             }
             ?? NutritionTarget(startDay: today, kcal: 0, proteinGPerKg: 0, source: .div)
         let undo = [try row(db, table: NutritionTarget.databaseTableName, id: target.id.uuidString.lowercased())]

@@ -255,7 +255,7 @@ struct TrainView: View {
                 }
             }
             VStack(spacing: 0) {
-                ForEach(session.lines.prefix(4), id: \.exerciseID) { line in
+                ForEach(session.lines.prefix(4)) { line in
                     self.line(sets: line.prescription) { Text(line.name).lineLimit(1) }
                 }
                 if session.lines.count > 4 {
@@ -296,19 +296,19 @@ struct TrainView: View {
         .background(AZColor.fill, in: .rect(cornerRadius: 28, style: .continuous))
     }
 
-    /// The header starts the workout; each line opens its exercise.
+    /// The header previews the workout; each line opens its exercise.
     private func todayCard(_ session: SessionPreview) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                open(.workout(session.session.id))
+                open(.session(session.session.id))
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack {
                         Text("Today · \(session.minutes) min").font(.az(14, .semibold)).foregroundStyle(AZColor.divInk)
                         Spacer()
                         HStack(spacing: 6) {
-                            Image(systemName: "play.fill").font(.system(size: 11))
-                            Text("Start")
+                            Image(systemName: "list.bullet").font(.system(size: 11))
+                            Text("Preview")
                         }
                         .font(.az(14, .bold))
                         .foregroundStyle(AZColor.buttonInk)
@@ -321,9 +321,9 @@ struct TrainView: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Start \(session.session.name)")
+            .accessibilityLabel("Preview \(session.session.name)")
             VStack(spacing: 0) {
-                ForEach(session.lines, id: \.exerciseID) { line in
+                ForEach(session.lines) { line in
                     Button {
                         open(.exercise(line.exerciseID))
                     } label: {

@@ -27,6 +27,7 @@ public final class BridgeServer: Sendable {
     private let onChange: @Sendable (Snapshot) -> Void
     private let queue = DispatchQueue(label: "azfit.bridge-server")
     private let state = Mutex(State())
+    private let answers = Answers()
 
     private struct State {
         var listener: NWListener?
@@ -159,8 +160,10 @@ public final class BridgeServer: Sendable {
                 try await channel.send(.status(BridgeStatus(bridgeName: bridgeName, claude: await status())))
             case .request(let request):
                 let handle = handle
+                let answers = answers
+                // Not tied to the connection: Div finishes the job even if the phone leaves meanwhile.
                 Task {
-                    let outcome = await handle(request)
+                    let outcome = await answers.outcome(for: request, handle: handle)
                     try? await channel.send(.response(Response(id: request.id, outcome: outcome)))
                 }
             case .status, .response:
@@ -175,5 +178,27 @@ public final class BridgeServer: Sendable {
             return state.snapshot
         }
         onChange(snapshot)
+    }
+}
+
+/// Div's recent answers by request ID. A phone that left mid-question asks again with the same ID when it's back, and
+/// gets that answer (or waits for the one still running) instead of Div doing the job twice.
+actor Answers {
+    private var tasks: [UUID: Task<Outcome, Never>] = [:]
+    private var order: [UUID] = []
+    private let limit: Int
+
+    init(limit: Int = 50) {
+        self.limit = limit
+    }
+
+    func outcome(for request: Request, handle: @escaping @Sendable (Request) async -> Outcome) async -> Outcome {
+        guard request.job.asksDiv else { return await handle(request) }
+        if let task = tasks[request.id] { return await task.value }
+        let task = Task.detached { await handle(request) }
+        tasks[request.id] = task
+        order.append(request.id)
+        if order.count > limit { tasks[order.removeFirst()] = nil }
+        return await task.value
     }
 }
