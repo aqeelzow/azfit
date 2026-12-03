@@ -35,6 +35,8 @@ public struct DivTools: Sendable {
             let from = try date(arguments, "from") ?? daysBefore(to, 7)
             return try json(foodLog(from: from, to: to))
         case "get_weight_trend": return try json(weightTrend(days: try int(arguments, "days") ?? 28))
+        case "search_exercises":
+            return try json(searchExercises(query: arguments["query"] as? String ?? "", muscle: arguments["muscle"] as? String))
         case "get_div_log":
             let since = daysBefore(data.today, try int(arguments, "days") ?? 30)
             return try json(DivLog(changes: data.divLog.filter { $0.date >= since }.sorted { $0.date > $1.date }))
@@ -43,6 +45,34 @@ public struct DivTools: Sendable {
     }
 
     // MARK: Answers
+
+    struct ExerciseEntry: Encodable {
+        var name: String
+        var equipment: String
+        var primaryMuscles: [String]
+        var custom: Bool
+    }
+
+    struct ExerciseSearch: Encodable {
+        var query: String
+        /// The library exercise the query means, when it is exactly one. Use this name in changes.
+        var match: ExerciseEntry?
+        var results: [ExerciseEntry]
+    }
+
+    /// The shipped library plus the exercises Div already added for this person.
+    var library: Library { Library.standard.adding(data.customExercises ?? []) }
+
+    func searchExercises(query: String, muscle: String?) -> ExerciseSearch {
+        let library = library
+        let custom = Set((data.customExercises ?? []).map(\.id))
+        func entry(_ e: Exercise) -> ExerciseEntry {
+            ExerciseEntry(name: e.name, equipment: e.equipment, primaryMuscles: e.primaryMuscles, custom: custom.contains(e.id))
+        }
+        return ExerciseSearch(
+            query: query, match: library.exercise(named: query).map(entry),
+            results: library.search(query, muscle: muscle?.lowercased(), limit: 10).map(entry))
+    }
 
     struct Profile: Encodable {
         var profile: DivData.Profile
@@ -77,7 +107,10 @@ public struct DivTools: Sendable {
 
     func trainingLog(days: Int, exercise: String?) -> TrainingLog {
         let since = daysBefore(data.today, days)
-        let wanted = exercise?.lowercased()
+        // "bicep curl" and "Dumbbell curl" are one exercise to the person, so match the name like a change would.
+        let logged = data.workouts.flatMap { $0.sets.map(\.exercise) }
+        let names = Array(Set(logged)).sorted()
+        let wanted = exercise.map { name in ExerciseNames.match(name, among: names).map { names[$0].lowercased() } ?? name.lowercased() }
         let sessions = data.workouts.filter { $0.date >= since && $0.date <= data.today }.sorted { $0.date > $1.date }.compactMap {
             workout -> TrainingLog.Session? in
             var order: [String] = []
@@ -146,13 +179,18 @@ public struct DivTools: Sendable {
     func weightTrend(days: Int) -> WeightAnswer {
         // The trend runs over every weigh-in so it's already settled at the start of the window.
         let all = data.weighIns.filter { $0.date <= data.today }.sorted { $0.date < $1.date }
-        let trend = WeightTrend.trend(all.map(\.kg))
+        // Exact duplicates count once, and the trend starts afresh after a long gap.
+        let series = WeightTrend.series(all.map { (day: $0.date, kg: $0.kg) })
         let since = daysBefore(data.today, days)
-        let points = zip(all, trend).filter { $0.0.date >= since }.map { WeightAnswer.Point(date: $0.0.date, kg: $0.0.kg, trendKg: $0.1) }
+        let inWindow = series.filter { $0.day >= since }
+        let points = inWindow.map { WeightAnswer.Point(date: $0.day, kg: $0.kg, trendKg: $0.trendKg) }
+        // The change reads over the latest stretch only, never across a gap.
+        let latest = inWindow.filter { $0.segment == inWindow.last?.segment }
+            .map { WeightAnswer.Point(date: $0.day, kg: $0.kg, trendKg: $0.trendKg) }
         var change: Double?
         var weekly: Double?
         var pct: Double?
-        if let first = points.first, let last = points.last, first.date != last.date {
+        if let first = latest.first, let last = latest.last, first.date != last.date {
             let span = dayCount(from: first.date, to: last.date)
             change = ((last.trendKg - first.trendKg) * 100).rounded() / 100
             weekly = WeightTrend.weeklyRateKg([first.trendKg, last.trendKg], days: span)

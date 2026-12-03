@@ -6,8 +6,8 @@ How the pieces are meant to fit. For why, see [decisions.md](decisions.md). Div'
 
 ```
 ┌────────── iPhone ──────────┐         ┌──────────── Mac ────────────┐         ┌── your account ──┐
-│ AZfit app (SwiftUI)        │  sync   │ AZfit Bridge (menu bar)     │ claude  │                  │
-│  logs training, food, body │◀───────▶│  keeps a copy of the data   │ ───-p──▶│  Claude          │
+│ AZfit app (SwiftUI)        │  sync   │ AZfit Bridge (menu bar)     │ codex / │                  │
+│  logs training, food, body │◀───────▶│  keeps a copy of the data   │ claude ▶│ ChatGPT / Claude │
 │  SQLite on the phone       │  LAN or │  runs Div jobs              │         │  (as Div)        │
 │  HealthKit, camera         │Tailscale│  checks Div's changes       │◀──JSON──│                  │
 └────────────────────────────┘         └─────────────────────────────┘         └──────────────────┘
@@ -15,7 +15,7 @@ How the pieces are meant to fit. For why, see [decisions.md](decisions.md). Div'
 
 1. You log on the phone. It is saved locally first, so the app works offline.
 2. The phone syncs to the bridge on your Mac and asks it to run a Div job (after a workout, for a meal photo, in chat). The bridge runs the Sunday review on its own.
-3. The bridge runs `claude -p` with Div's prompts and the answer schema from `Div/`. Fixed jobs get a snapshot of the data in the prompt; chat looks things up with read tools the bridge serves over MCP (D-021).
+3. The bridge runs `codex exec` or `claude -p`, whichever account the person picked (D-040), with Div's prompts and the answer schema from `Div/`. Fixed jobs get a snapshot of the data in the prompt; chat looks things up with read tools the bridge serves over MCP (D-021).
 4. Div answers with a list of changes, each with a reason.
 5. The bridge decides which changes apply now, which wait for your tap, and which are refused, then saves them.
 6. They sync back to the phone, shown in lavender with the Div mark and an Undo.
@@ -39,7 +39,7 @@ AZKit/                  shared Swift package, no UI. Used by the app and the bri
 └── AZSync              messages between phone and bridge
 
 Bridge/                 Mac menu bar app
-├── App/                the SwiftUI shell (menu with phone, Claude and queue status)
+├── App/                the SwiftUI shell (menu with phone and account status)
 ├── Sources/BridgeKit/  the real work: running Div, the policy, read tools, evals, pairing and the server phones talk to (saving: TODO)
 └── Sources/DivCLI/     `div`: run Div's jobs and evals from the Terminal
 

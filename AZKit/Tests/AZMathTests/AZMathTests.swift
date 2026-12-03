@@ -78,6 +78,26 @@ func session(_ name: String) throws -> SessionReport { try fixture("session-revi
     }
 }
 
+@Suite struct MealItemEditTests {
+    let rice = MealItem(name: "Rice", portion: "200 g", grams: 200, kcal: 260, proteinG: 5, carbsG: 56, fatG: 1)
+
+    @Test func gramsScaleMacros() throws {
+        let item = try #require(
+            MealMath.edited(rice, name: "Rice", portion: "200 g", grams: 100, kcal: 260, proteinG: 5, carbsG: 56, fatG: 1))
+        #expect(item.kcal == 130 && item.proteinG == 2.5 && item.carbsG == 28 && item.portion == "100 g")
+    }
+
+    @Test func typedMacrosWinAndRederiveKcal() throws {
+        let item = try #require(
+            MealMath.edited(rice, name: "Rice", portion: "1 cup", grams: 200, kcal: 260, proteinG: 10, carbsG: 56, fatG: 1))
+        #expect(item.kcal == MealMath.kcalFromMacros(item) && item.portion == "1 cup")
+    }
+
+    @Test func emptyNameIsRejected() {
+        #expect(MealMath.edited(rice, name: " ", portion: "", grams: 200, kcal: 260, proteinG: 5, carbsG: 56, fatG: 1) == nil)
+    }
+}
+
 @Suite struct MealMathTests {
     @Test func totalsAddUpTheItems() {
         let rice = MealItem(name: "Rice", portion: "1 cup", grams: 200, kcal: 260, proteinG: 5, carbsG: 57, fatG: 0.6)
@@ -102,6 +122,22 @@ func session(_ name: String) throws -> SessionReport { try fixture("session-revi
 @Suite struct WeightTrendTests {
     @Test func eachWeighInMovesTheTrendTenPercent() {
         #expect(WeightTrend.trend([80, 81, 81]) == [80, 80.1, 80.19])
+    }
+
+    @Test func aGapOverThirtyDaysRestartsTheTrend() {
+        let points = WeightTrend.series([
+            (day: "2025-09-09", kg: 91.0), (day: "2026-11-08", kg: 78.5), (day: "2026-11-09", kg: 77.5),
+        ])
+        #expect(points.map(\.segment) == [0, 1, 1])
+        #expect(points.map(\.trendKg) == [91, 78.5, 78.4])
+        let close = WeightTrend.series([(day: "2026-10-01", kg: 80), (day: "2026-10-31", kg: 78)])
+        #expect(close.map(\.segment) == [0, 0])
+    }
+
+    @Test func exactDuplicatesCountOnce() {
+        let once = WeightTrend.series([(day: "2026-11-08", kg: 78.5), (day: "2026-11-09", kg: 77.5)])
+        let dupes = WeightTrend.series(Array(repeating: (day: "2026-11-08", kg: 78.5), count: 4) + [(day: "2026-11-09", kg: 77.5)])
+        #expect(dupes == once)
     }
 
     @Test func weeklyRate() {
@@ -129,6 +165,31 @@ func session(_ name: String) throws -> SessionReport { try fixture("session-revi
         #expect(b.kcal == Targets.startingCalories(sex: .male, weightKg: 80, heightCm: 180, age: 30, goal: .cut, ratePctPerWeek: -0.5))
         let tiny = Targets.startingBreakdown(sex: .female, weightKg: 45, heightCm: 150, age: 60, goal: .cut, ratePctPerWeek: -1)
         #expect(tiny.heldAtFloor && tiny.kcal == tiny.floor)
+    }
+
+    @Test func shownNumbersAddUpToTheTarget() {
+        for (goal, rate) in [(Goal.cut, -0.5), (.build, 0.25), (.recomp, 0)] {
+            for weight in stride(from: 60.0, through: 120, by: 0.7) {
+                let b = Targets.startingBreakdown(
+                    sex: .male, weightKg: weight, heightCm: 180, age: 30, goal: goal, ratePctPerWeek: rate)
+                #expect(!b.heldAtFloor)
+                #expect(b.shownMaintenance % 50 == 0)
+                #expect(b.shownMaintenance + b.shownAdjustment == b.kcal)
+                if rate == 0 { #expect(b.shownAdjustment == 0) }
+            }
+        }
+    }
+
+    @Test func heldAtTheFloorShowsTheRealAdjustment() {
+        let b = Targets.startingBreakdown(sex: .female, weightKg: 45, heightCm: 150, age: 60, goal: .cut, ratePctPerWeek: -1)
+        #expect(b.heldAtFloor && b.shownAdjustment == -495 && b.shownAdjustment == b.goalAdjustment)
+        #expect(b.shownMaintenance + b.shownAdjustment < b.kcal)
+    }
+
+    @Test func typedAgeCountsOnlyOncePlausible() {
+        #expect(Targets.age(typed: "30") == 30)
+        #expect(Targets.age(typed: "14") == 14 && Targets.age(typed: "99") == 99)
+        for text in ["", "3", "13", "100", "x"] { #expect(Targets.age(typed: text) == nil) }
     }
 
     @Test func startingCaloriesFollowTheGoal() {

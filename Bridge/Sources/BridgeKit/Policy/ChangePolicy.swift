@@ -7,6 +7,10 @@ public struct PlanContext: Sendable {
     public struct Load: Sendable {
         public var loadKg: Double
         public var hitTopOfRangeSessions: Int
+        /// The plan's sets and rep range, when the job's data has them.
+        public var sets: Int? = nil
+        public var repMin: Int? = nil
+        public var repMax: Int? = nil
     }
 
     /// Which job the changes came from. Only the weekly review may move calories or protein.
@@ -28,6 +32,13 @@ public struct PlanContext: Sendable {
     /// Session names in the plan, lowercased. Nil when the job's data doesn't include the plan.
     public var sessions: Set<String>?
 
+    /// The plan's entry for an exercise as Div wrote it: the same name, or the same exercise spelled differently.
+    func load(for name: String) -> Load? {
+        if let load = loads[name.lowercased()] { return load }
+        let names = loads.keys.sorted()
+        return ExerciseNames.match(name, among: names).map { loads[names[$0]]! }
+    }
+
     public init(weekly s: WeeklySnapshot, derived d: WeeklyDerived) {
         job = .weeklyReview
         goal = s.user.goal
@@ -41,7 +52,14 @@ public struct PlanContext: Sendable {
         losingTooFast = d.losingTooFast
         waterEvents = s.waterEvents.map(\.type)
         loads = Dictionary(
-            s.currentLoads.map { ($0.exercise.lowercased(), Load(loadKg: $0.loadKg, hitTopOfRangeSessions: $0.hitTopOfRangeSessions)) },
+            s.currentLoads.map { load in
+                let range = load.repRange.split(separator: "-").compactMap { Int($0) }
+                return (
+                    load.exercise.lowercased(),
+                    Load(
+                        loadKg: load.loadKg, hitTopOfRangeSessions: load.hitTopOfRangeSessions, repMin: range.first, repMax: range.last)
+                )
+            },
             uniquingKeysWith: { first, _ in first })
         volume = Dictionary(
             s.volume.map { ($0.muscle.lowercased(), (sets: $0.setsThisWeek, mrv: $0.mrv)) }, uniquingKeysWith: { first, _ in first })
@@ -63,7 +81,8 @@ public struct PlanContext: Sendable {
         var loads: [String: Load] = [:]
         for exercise in data.plan.flatMap(\.exercises) where loads[exercise.exercise.lowercased()] == nil {
             loads[exercise.exercise.lowercased()] = Load(
-                loadKg: exercise.loadKg, hitTopOfRangeSessions: exercise.hitTopOfRangeSessions ?? 0)
+                loadKg: exercise.loadKg, hitTopOfRangeSessions: exercise.hitTopOfRangeSessions ?? 0, sets: exercise.sets,
+                repMin: exercise.repMin, repMax: exercise.repMax)
         }
         self.loads = loads
         volume = [:]
@@ -125,22 +144,61 @@ public enum ChangePolicy {
             return propose()
 
         case .setLoad(let exercise, let newLoadKg):
-            guard let current = c.loads[exercise.lowercased()] else { return refuse("\"\(exercise)\" isn't in the plan.") }
+            guard let current = c.load(for: exercise) else { return refuse("\"\(exercise)\" isn't in the plan.") }
+            if newLoadKg <= 0 || newLoadKg > Limits.loadMaxKg { return refuse("\(newLoadKg) kg isn't a sensible working load.") }
             let delta = newLoadKg - current.loadKg
-            let pct = current.loadKg > 0 ? abs(delta) / current.loadKg * 100 : 100
             if delta == 0 { return refuse("No change from \(current.loadKg) kg.") }
-            if pct > Limits.loadMaxUpPct {
-                return refuse("A change of \(oneDecimal(pct))% is over the \(Int(Limits.loadMaxUpPct))% limit.")
+            // No working load yet, so there is no percentage to hold it to: the first one asks.
+            if current.loadKg <= 0 { return propose("\(exercise) has no working load yet, so the first one asks first.") }
+            let pct = abs(delta) / current.loadKg * 100
+            // When the person asks for a bigger move in chat it's theirs to approve; nothing else may go past the limit.
+            let limit = delta > 0 ? Limits.loadMaxUpPct : Limits.loadMaxDownPct
+            if pct > limit {
+                if c.job == .chat && pct <= Limits.loadMaxChatPct {
+                    return propose("A change of \(oneDecimal(pct))% is over the \(Int(limit))% step, so it asks first.")
+                }
+                return refuse("A change of \(oneDecimal(pct))% is over the \(Int(limit))% limit.")
+            }
+            if delta < 0 {
+                if pct > Limits.loadRoutineDownPct { return propose("A large reduction asks first.") }
+                return autonomy.workoutTweaks ? apply("Small reduction.") : propose("Load changes ask first in your settings.")
             }
             let routine =
-                delta > 0 && current.hitTopOfRangeSessions >= Limits.topOfRangeSessionsForRoutine
+                current.hitTopOfRangeSessions >= Limits.topOfRangeSessionsForRoutine
                 && (pct <= Limits.loadRoutinePct || delta <= Limits.loadRoutineKg)
             if !routine { return propose() }
             return autonomy.workoutTweaks ? apply("Routine progression.") : propose("Load changes ask first in your settings.")
 
+        case .setPrescription(let exercise, let sets, let repMin, let repMax):
+            guard let current = c.load(for: exercise) else { return refuse("\"\(exercise)\" isn't in the plan.") }
+            if !Limits.setsRange.contains(sets) {
+                return refuse("\(sets) sets is outside \(Limits.setsRange.lowerBound) to \(Limits.setsRange.upperBound).")
+            }
+            if !Limits.repsRange.contains(repMin) || !Limits.repsRange.contains(repMax) || repMin > repMax {
+                let range = "\(Limits.repsRange.lowerBound) to \(Limits.repsRange.upperBound)"
+                return refuse("\(repMin)-\(repMax) reps isn't a rep range from \(range).")
+            }
+            guard let was = current.sets, let wasMin = current.repMin, let wasMax = current.repMax else {
+                return propose("The current sets and reps aren't known here, so it asks first.")
+            }
+            if (was, wasMin, wasMax) == (sets, repMin, repMax) { return refuse("No change from \(was) x \(wasMin)-\(wasMax).") }
+            if abs(sets - was) > Limits.prescriptionMaxSetsStep {
+                return refuse("A change of \(abs(sets - was)) sets is over the \(Limits.prescriptionMaxSetsStep) limit.")
+            }
+            let small = abs(sets - was) <= 1 && abs(repMin - wasMin) <= 2 && abs(repMax - wasMax) <= 2
+            if !small { return propose("A bigger change to sets or reps asks first.") }
+            return autonomy.workoutTweaks ? apply("Small change.") : propose("Changes to sets and reps ask first in your settings.")
+
+        case .addCustomExercise(let name, let muscles, let equipment):
+            if let problem = CustomExercise.problem(name: name, muscles: muscles, equipment: equipment) { return refuse(problem) }
+            if let known = Library.standard.exercise(named: name) {
+                return refuse("\"\(name)\" is \(known.name) in the library: use that name.")
+            }
+            return apply("Only adds the name to the library; the plan changes with the swap.")
+
         case .swapExercise(let from, let to, let weeks):
             if from.lowercased() == to.lowercased() { return refuse("Swapping \"\(from)\" for itself.") }
-            if c.loads[from.lowercased()] == nil { return refuse("\"\(from)\" isn't in the plan.") }
+            if c.load(for: from) == nil { return refuse("\"\(from)\" isn't in the plan.") }
             if !Limits.swapWeeks.contains(weeks) {
                 return refuse("A swap of \(weeks) weeks is outside 0 to \(Limits.swapWeeks.upperBound).")
             }

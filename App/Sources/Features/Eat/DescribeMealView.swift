@@ -22,7 +22,7 @@ struct DescribeMealView: View {
     var body: some View {
         let recent = (try? environment.store.recentMeals()) ?? []
         VStack(spacing: 0) {
-            TopBar(title: "Quick add", subtitle: slot.title) {
+            TopBar(title: "Quick Add", subtitle: slot.title) {
                 BackButton()
             } trailing: {
                 Color.clear.frame(width: 44, height: 44)
@@ -42,7 +42,7 @@ struct DescribeMealView: View {
                         Text(problem).font(.az(14)).foregroundStyle(AZColor.muted).padding(.top, 12)
                     }
                     if !recent.isEmpty {
-                        SectionHeader(title: "Logged before", note: "Tap to fill in").padding(.top, 30)
+                        SectionHeader(title: "Logged Before", note: "Tap to Fill In").padding(.top, 30)
                         HairlineStack {
                             ForEach(recent, id: \.meal.id) { recentRow($0) }
                         }
@@ -57,7 +57,7 @@ struct DescribeMealView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton(title: totals.map { "Log \($0.kcal.grouped) kcal" } ?? "Log meal") { log() }
+            PrimaryButton(title: totals.map { "Log \($0.kcal.grouped) kcal" } ?? "Log Meal") { log() }
                 .disabled(!canLog)
                 .opacity(canLog ? 1 : 0.4)
                 .padding(.horizontal, AZSpacing.gutter)

@@ -12,7 +12,8 @@ nonisolated private let log = Logger(subsystem: "com.azfit.bridge", category: "j
 @MainActor
 @Observable
 final class BridgeModel {
-    private(set) var claude: ClaudeStatus = .unknown
+    /// The account Div runs on, and whether it's signed in.
+    private(set) var status: AccountStatus
     private(set) var server = BridgeServer.Snapshot()
     private(set) var pairings: [PairingStore.Pairing] = []
     /// The code on screen in "Pair a phone", until a phone uses it or the window closes.
@@ -20,13 +21,18 @@ final class BridgeModel {
 
     let store = PairingStore.standard()
     let bridgeName = Host.current().localizedName ?? "Mac"
+    private let accounts = DivAccounts()
+    /// What phones were last told, so they hear only about changes.
+    @ObservationIgnored private var announced: AccountStatus?
     @ObservationIgnored private var listener: BridgeServer?
 
     init() {
-        let jobs = Self.makeJobs()
+        let accounts = accounts
+        status = AccountStatus(account: accounts.current, claude: .unknown)
+        let jobs = Self.makeJobs(accounts)
         let listener = BridgeServer(
             store: store, bridgeName: bridgeName,
-            status: { await Self.checkClaude() },
+            status: { await accounts.status() },
             handle: { request in await jobs.handle(request) },
             onChange: { [weak self] snapshot in
                 Task { @MainActor in self?.serverChanged(snapshot) }
@@ -34,8 +40,8 @@ final class BridgeModel {
         self.listener = listener
         pairings = store.pairings
         listener.start()
-        Task { await refreshClaude() }
-        Task { await watchClaude() }
+        Task { await refreshStatus() }
+        Task { await watchStatus() }
         Task { await runWeeklyReviews() }
     }
 
@@ -46,17 +52,27 @@ final class BridgeModel {
         return paired.count == 1 ? "\(paired[0].phoneName ?? "Phone"), not connected" : "\(paired.count) paired, not connected"
     }
 
-    func refreshClaude() async {
-        let status = await Self.checkClaude()
-        if status != claude {
-            claude = status
-            listener?.broadcast(status)
-        }
+    func refreshStatus() async {
+        let checked = await accounts.status()
+        // The choice can change again between the check finishing and this line. That switch runs its own check.
+        guard checked.account == accounts.current else { return }
+        status = checked
+        guard checked != announced else { return }
+        announced = checked
+        listener?.broadcast(checked)
+    }
+
+    /// Runs Div on `account` from the next job on, then checks it and tells the phones. Nothing is signed out, and a job already running finishes where it is.
+    func choose(_ account: DivAccount) {
+        guard account != status.account else { return }
+        accounts.choose(account)
+        status = AccountStatus(account: account, claude: .unknown)
+        Task { await refreshStatus() }
     }
 
     func showNewCode() {
-        let host = ProcessInfo.processInfo.hostName
-        code = store.newCode(bridgeName: bridgeName, hosts: host.isEmpty ? [] : [host], port: server.port ?? BridgeService.preferredPort)
+        code = store.newCode(
+            bridgeName: bridgeName, hosts: HostAddresses.current(), port: server.port ?? BridgeService.preferredPort)
         pairings = store.pairings
         listener?.start()
     }
@@ -71,18 +87,20 @@ final class BridgeModel {
         listener?.start()
     }
 
-    /// Opens Terminal on `claude login`, which signs in through the browser.
+    /// Opens Terminal on the chosen account's own sign-in, which goes through the browser. Also how to change account.
     func signIn() {
-        let script = FileManager.default.temporaryDirectory.appending(path: "azfit-claude-login.command")
-        let claude = (try? CodexCLI.locate().executable.path) ?? "codex"
-        let text = "#!/bin/zsh\n'\(claude)' login\necho\necho 'You can close this window.'\n"
-        try? Data(text.utf8).write(to: script)
+        guard let cli = try? accounts.runner() else {
+            Task { await refreshStatus() }
+            return
+        }
+        let script = FileManager.default.temporaryDirectory.appending(path: "azfit-\(cli.account.rawValue)-login.command")
+        try? Data(cli.signInScript.utf8).write(to: script)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         NSWorkspace.shared.open(script)
     }
 
     func openInstallPage() {
-        NSWorkspace.shared.open(URL(string: "https://developers.openai.com/codex/cli/")!)
+        NSWorkspace.shared.open(status.account.installPage)
     }
 
     private func serverChanged(_ snapshot: BridgeServer.Snapshot) {
@@ -96,8 +114,9 @@ final class BridgeModel {
     /// The Sunday review: checked at launch and every hour after, so a Mac asleep on Sunday catches up (WeeklyReviews).
     private func runWeeklyReviews() async {
         let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
+        let accounts = accounts
         let reviews = WeeklyReviews(
-            div: { Div(files: try DivFiles.locate(), claude: try CodexCLI.locate(), toolServer: [executable, "tools"]) },
+            div: { Div(files: try DivFiles.locate(), claude: try accounts.runner(), toolServer: [executable, "tools"]) },
             people: .standard(),
             onRun: { name, run in log.info("ran \(name, privacy: .public): \(run.summary, privacy: .public)") })
         while !Task.isCancelled {
@@ -106,24 +125,19 @@ final class BridgeModel {
         }
     }
 
-    /// Checks Claude every minute, so a sign-out shows up on the phone without anyone opening the menu.
-    private func watchClaude() async {
+    /// Checks the account every minute, so a sign-out shows up on the phone without anyone opening the menu.
+    private func watchStatus() async {
         while !Task.isCancelled {
             try? await Task.sleep(for: .seconds(60))
-            await refreshClaude()
+            await refreshStatus()
         }
     }
 
-    nonisolated private static func checkClaude() async -> ClaudeStatus {
-        guard let cli = try? CodexCLI.locate() else { return .notInstalled }
-        return await cli.authStatus()
-    }
-
-    /// Div for phone jobs, built per job so installing Codex while the bridge runs just works.
-    nonisolated private static func makeJobs() -> PhoneJobs {
+    /// Div for phone jobs, built per job so switching account or installing its tool while the bridge runs just works.
+    nonisolated private static func makeJobs(_ accounts: DivAccounts) -> PhoneJobs {
         let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
         return PhoneJobs(
-            div: { Div(files: try DivFiles.locate(), claude: try CodexCLI.locate(), toolServer: [executable, "tools"]) },
+            div: { Div(files: try DivFiles.locate(), claude: try accounts.runner(), toolServer: [executable, "tools"]) },
             people: .standard(),
             onRun: { name, run in log.info("ran \(name, privacy: .public): \(run.summary, privacy: .public)") })
     }

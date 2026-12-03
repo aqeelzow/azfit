@@ -15,7 +15,7 @@ struct BarcodeScannerSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Scan a barcode").font(.az(17, .heavy))
+                Text("Scan a Barcode").font(.az(17, .heavy))
                 Spacer()
                 PillButton(title: "Cancel", style: .fill) { dismiss() }
             }
@@ -29,21 +29,21 @@ struct BarcodeScannerSheet: View {
                     .padding(.top, 16)
                 Text("Point the camera at the barcode on the package.")
                     .font(.az(14.5)).foregroundStyle(AZColor.muted).padding(.top, 12)
-                PillButton(title: "Type the numbers instead", style: .fill) { typing = true }.padding(.vertical, 12)
+                PillButton(title: "Type the Numbers Instead", style: .fill) { typing = true }.padding(.vertical, 12)
             } else {
                 VStack(alignment: .leading, spacing: 8) {
                     if !canScan {
                         Text("This device can't scan with its camera. Type the numbers under the barcode.")
                             .font(.az(14.5)).foregroundStyle(AZColor.muted)
                     }
-                    TextField("", text: $typed, prompt: Text("Barcode numbers").foregroundStyle(AZColor.faint))
+                    TextField("", text: $typed, prompt: Text("Barcode Numbers").foregroundStyle(AZColor.faint))
                         .keyboardType(.numberPad)
                         .font(.az(20, .heavy))
                         .monospacedDigit()
                         .padding(.horizontal, 16)
                         .frame(height: 56)
                         .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
-                    PrimaryButton(title: "Look it up") { onCode(digits) }
+                    PrimaryButton(title: "Look It Up") { onCode(digits) }
                         .disabled(digits.count < 6)
                         .opacity(digits.count < 6 ? 0.4 : 1)
                         .padding(.top, 8)

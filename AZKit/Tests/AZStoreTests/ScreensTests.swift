@@ -106,6 +106,15 @@ private func started() throws -> AZStore {
         #expect(week.first { $0.day == thursday }?.sessionID == legs.session.id)
     }
 
+    @Test func aRestDayIsDoneOnlyOnceItsWorkoutIsFinished() throws {
+        let store = try started()
+        let pull = try #require(try store.plan().first { $0.session.name == "Pull" }?.session)
+        let workout = try store.startWorkout(pull, today: wednesday)
+        #expect(try store.week(today: wednesday).first { $0.day == wednesday }?.state == .today)
+        try store.finishWorkout(workout.id)
+        #expect(try store.week(today: wednesday).first { $0.day == wednesday }?.state == .done)
+    }
+
     @Test func otherWeeksShowTheirOwnSessions() throws {
         let store = try started()
         let push = try #require(try store.plan().first { $0.session.name == "Push" }?.session)

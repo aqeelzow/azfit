@@ -15,10 +15,17 @@ struct QuickAddOverlay: View {
                     .ignoresSafeArea()
                     .onTapGesture { close() }
                     .transition(.opacity)
-                panel.transition(.move(edge: .bottom))
+                panel
+                    // One piece while it slides: nothing inside animates or lays out on its own.
+                    .geometryGroup()
+                    .compositingGroup()
+                    .transition(.move(edge: .bottom).combined(with: .offset(y: Self.belowEdge)))
             }
         }
     }
+
+    /// How far the panel's background reaches past the safe area, under the home indicator.
+    private static let belowEdge: CGFloat = 60
 
     private var panel: some View {
         let usual = try? environment.store.recentMeals(limit: 1).first
@@ -45,33 +52,41 @@ struct QuickAddOverlay: View {
                 .accessibilityHint("Adds it to today")
                 .padding(.top, 22)
             }
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
-                option("Snap a meal", "camera", isDiv: true) { router.present(.snap) }
-                option("Add food", "magnifyingglass") { router.push(.addFood(nil)) }
-                option("Say it", "mic") { router.present(.voice) }
-                if let session {
-                    option("Start \(session.session.name)", "dumbbell") { router.push(.workout(session.session.id)) }
-                } else {
-                    option("Exercises", "dumbbell") { router.push(.swapExercise(nil)) }
+            // Not a lazy grid: that builds its tiles after the panel has started to slide.
+            VStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    option("Snap a Meal", "camera", isDiv: true) { router.present(.snap) }
+                    option("Add food", "magnifyingglass") { router.push(.addFood(nil)) }
                 }
-                option("Weigh in", "scalemass") { router.push(.weighIn) }
-                Button {
-                    router.push(.chat)
-                } label: {
-                    row(title: "Ask Div", tint: false) { DivAvatar(size: 38, cornerRatio: 0.32) }
+                HStack(spacing: 10) {
+                    option("Say It", "mic") { router.present(.voice) }
+                    if let session {
+                        option("Start \(session.session.name)", "dumbbell") { router.push(.workout(session.session.id)) }
+                    } else {
+                        option("Exercises", "dumbbell") { router.push(.swapExercise(nil)) }
+                    }
                 }
-                .buttonStyle(.plain)
+                HStack(spacing: 10) {
+                    option("Weigh In", "scalemass") { router.push(.weighIn) }
+                    Button {
+                        router.push(.chat)
+                    } label: {
+                        row(title: "Ask Div", tint: false) { DivAvatar(size: 38, cornerRatio: 0.32) }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(.top, 14)
         }
         .padding(.horizontal, 20)
         // Clear of the tab bar, which sits on top of this panel.
-        .padding(.bottom, TabBar.height - 34 + 14)
+        .padding(.bottom, 92)
         .frame(maxWidth: .infinity)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: 36, topTrailingRadius: 36, style: .continuous)
                 .fill(AZColor.background)
-                .ignoresSafeArea(edges: .bottom)
+                // A fixed overhang: ignoring the safe area would re-measure it on the way up.
+                .padding(.bottom, -Self.belowEdge)
         }
     }
 
@@ -102,6 +117,7 @@ struct QuickAddOverlay: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 12)
+        .frame(maxWidth: .infinity)
         .frame(height: 64)
         .background(tint ? AZColor.divTint : AZColor.fill, in: .rect(cornerRadius: 20, style: .continuous))
         .contentShape(.rect)

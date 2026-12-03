@@ -45,6 +45,34 @@ public struct PlanProblem: Error, Equatable, CustomStringConvertible {
     public var description: String
 }
 
+/// What the wipe must find still true: the newest sequence the backup covered, and whether the person chose to lose
+/// anything the Mac doesn't have yet.
+public struct WipeCheck: Equatable, Sendable {
+    public var newestSeq: Int64
+    public var discardingUnsaved: Bool
+    public var peer: String
+
+    public init(newestSeq: Int64, discardingUnsaved: Bool, peer: String) {
+        self.newestSeq = newestSeq
+        self.discardingUnsaved = discardingUnsaved
+        self.peer = peer
+    }
+}
+
+public enum LogOutProblem: Error, Equatable, CustomStringConvertible {
+    /// Something was written after the backup, so the backup is stale. Back up again.
+    case changedSinceBackup
+    /// This many changes haven't reached the Mac, and the person didn't choose to discard them.
+    case unsaved(Int)
+
+    public var description: String {
+        switch self {
+        case .changedSinceBackup: "Something changed since your backup. Back up again before logging out."
+        case .unsaved(let count): "\(count) change\(count == 1 ? "" : "s") haven't reached your Mac yet."
+        }
+    }
+}
+
 extension AZStore {
 
     // MARK: Plan
@@ -98,7 +126,7 @@ extension AZStore {
     public func snapshot() throws -> SyncBatch {
         try writer.read { db in
             var rows: [SyncRow] = []
-            for table in Schema.tables {
+            for table in Schema.snapshotTables {
                 for row in try Row.fetchAll(db, sql: "SELECT * FROM \(table)") {
                     let id: String = row["id"]
                     rows.append(
@@ -110,10 +138,43 @@ extension AZStore {
         }
     }
 
+    /// Replaces local custom foods with those in the selected account's complete snapshot.
+    public func importCustomFoods(_ snapshot: SyncBatch) throws {
+        try writer.write { db in
+            try db.execute(sql: "UPDATE sync_state SET applying = 1")
+            try db.execute(sql: "DELETE FROM custom_food")
+            let foods = snapshot.rows.filter { $0.table == "custom_food" && $0.columns != nil }
+            for row in foods {
+                try Self.write([row], db)
+            }
+            try db.execute(sql: "UPDATE sync_state SET applying = 0")
+        }
+    }
+
+    /// Clears all person-specific rows. Checked and cleared in one transaction: if anything was written after the backup
+    /// this check was taken for, or something hasn't reached `check.peer` and the person didn't choose to discard it,
+    /// nothing is cleared. Nothing is logged for sync, so the peer never sees a deletion.
+    public func wipeAccountData(_ check: WipeCheck) throws {
+        try writer.write { db in
+            let status = try Self.logOutStatus(db, check.peer)
+            guard status.newestSeq == check.newestSeq else { throw LogOutProblem.changedSinceBackup }
+            if status.unsent > 0, !check.discardingUnsaved { throw LogOutProblem.unsaved(status.unsent) }
+            try db.execute(sql: "UPDATE sync_state SET applying = 1")
+            for table in Schema.snapshotTables { try db.execute(sql: "DELETE FROM \(table)") }
+            try db.execute(sql: "UPDATE sync_peer SET received_seq = 0, acknowledged_seq = 0, custom_foods_pending = 0")
+            try db.execute(sql: "DELETE FROM sync_log")
+            try db.execute(sql: "UPDATE sqlite_sequence SET seq = 0 WHERE name = 'sync_log'")
+            try db.execute(sql: "UPDATE sync_state SET applying = 0")
+        }
+    }
+
     /// Restores a person on this (empty) phone from the bridge's snapshot. `phoneSeqOnBridge` is how far the bridge
     /// already got with a phone's writes: this phone numbers its own writes after it, so the bridge doesn't skip them.
     public func restore(_ snapshot: SyncBatch, phoneSeqOnBridge: Int64, from peer: String) throws {
-        try apply(snapshot, from: peer)
+        let accountRows = SyncBatch(
+            rows: snapshot.rows.filter { $0.table != "custom_food" }, lastSeq: snapshot.lastSeq, more: snapshot.more)
+        try apply(accountRows, from: peer)
+        try importCustomFoods(snapshot)
         try writer.write { db in
             try db.execute(
                 sql: """

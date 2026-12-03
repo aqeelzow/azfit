@@ -18,82 +18,87 @@ struct TargetStepView: View {
             kcal: b.kcal, proteinGPerKg: Targets.startingProtein(goal: answers.goal), weightKg: answers.weightKg)
         VStack(spacing: 0) {
             StepHeader(progress: 0.8, trailing: "Skip", onTrailing: onContinue)
-            StepTitle(step: 4, title: "Your starting\ntarget").padding(.top, 22)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(b.kcal.grouped).font(.az(64, .heavy)).tracking(-2.5).monospacedDigit()
-                        Text("kcal a day").font(.az(17, .bold)).foregroundStyle(AZColor.muted)
-                    }
-                    .padding(.horizontal, 4)
-
-                    HStack(spacing: 8) {
-                        macro("Protein", macros.protein)
-                        macro("Carbs", macros.carbs)
-                        macro("Fat", macros.fat)
-                    }
-                    .padding(.top, 14)
-
-                    SectionLabel(text: "How I got there").padding(.horizontal, 4).padding(.top, 26)
-                    HairlineStack {
-                        row(
-                            "Resting burn", "\(b.bmr.grouped) kcal",
-                            note: answers.sex == nil
-                                ? "From your age, height and weight, between the male and female formulas"
-                                : "From your age, height, weight and sex")
-                        row("Daily life and training", "× 1.5", note: "Maintenance about \(b.maintenance.grouped) kcal")
-                        row(goalTitle(b), signed(b.goalAdjustment), note: goalNote(b))
-                        row(
-                            b.heldAtFloor ? "Held at your floor" : "Rounded to the nearest 50", "\(b.kcal.grouped) kcal",
-                            note: "I'll never set it below \(b.floor.grouped) kcal")
-                    }
-                    .padding(.horizontal, 4)
-                    .padding(.top, 4)
-
-                    DivNote(
-                        title: "A starting point",
-                        message: "Formulas guess. After two or three weeks of weigh-ins I'll check this against your scale and adjust it.",
-                        tone: .settled
-                    )
-                    .padding(.top, 20)
-                }
-                .padding(.top, 24)
-                .padding(.bottom, 16)
-            }
-            .scrollIndicators(.hidden)
+            FittedPage { tight in working(b, macros, tight: tight) }
             PrimaryButton(title: "Continue", trailingImage: "arrow.right", action: onContinue).padding(.vertical, 8)
         }
         .padding(.horizontal, 20)
         .azScreen()
     }
 
-    private func macro(_ name: String, _ grams: Int) -> some View {
+    private func working(
+        _ b: Targets.StartingBreakdown, _ macros: (protein: Int, carbs: Int, fat: Int), tight: Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            StepTitle(step: 4, title: "Your Starting Target").padding(.top, tight ? 8 : 22)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(b.kcal.grouped).font(.az(tight ? 44 : 64, .heavy)).tracking(tight ? -1.7 : -2.5).monospacedDigit()
+                    .lineLimit(1).dynamicTypeSize(...DynamicTypeSize.xLarge)
+                Text("kcal a Day").font(.az(17, .bold)).foregroundStyle(AZColor.muted)
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, tight ? 2 : 14)
+
+            HStack(spacing: 8) {
+                macro("Protein", macros.protein, tight: tight)
+                macro("Carbs", macros.carbs, tight: tight)
+                macro("Fat", macros.fat, tight: tight)
+            }
+            .padding(.top, tight ? 6 : 10)
+
+            SectionLabel(text: "How I Got There").padding(.horizontal, 4).padding(.top, tight ? 8 : 20)
+            HairlineStack {
+                row(
+                    "Resting Burn", "\(b.bmr.grouped) kcal",
+                    note: answers.sex == nil ? "From your age, height and weight" : "From your age, height, weight and sex",
+                    tight: tight)
+                row(
+                    "Maintenance", "\(b.shownMaintenance.grouped) kcal",
+                    note: "Keeps your weight steady: resting burn plus daily life and training", tight: tight)
+                row(goalTitle(b), signed(b.shownAdjustment), note: goalNote(b), tight: tight)
+                if b.heldAtFloor {
+                    row("Held at Your Floor", "\(b.kcal.grouped) kcal", note: "I'll never set your target below this", tight: tight)
+                }
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, tight ? 0 : 4)
+
+            DivNote(
+                title: "A Starting Point",
+                message: "After 2 to 3 weeks of weigh-ins I'll check this against your scale and adjust it.",
+                tone: .settled
+            )
+            .padding(.top, tight ? 8 : 14)
+        }
+    }
+
+    private func macro(_ name: String, _ grams: Int, tight: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name).font(.az(13, .semibold)).foregroundStyle(AZColor.muted)
-            Text("\(grams) g").font(.az(18, .heavy)).monospacedDigit()
+            Text("\(grams) g").font(.az(18, .heavy)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 14)
-        .frame(height: 64)
+        .frame(minHeight: tight ? 52 : 64)
         .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
-    private func row(_ title: String, _ value: String, note: String) -> some View {
-        HStack(spacing: 12) {
+    private func row(_ title: String, _ value: String, note: String, tight: Bool) -> some View {
+        HStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.az(15.5, .bold))
                 Text(note).font(.az(13.5)).foregroundStyle(AZColor.muted).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
-            Text(value).font(.az(16, .bold)).monospacedDigit()
+            Text(value).font(.az(16, .bold)).monospacedDigit().fixedSize()
         }
-        .frame(minHeight: 64)
+        .padding(.vertical, tight ? 4 : 8)
+        .frame(minHeight: tight ? 44 : 56)
         .accessibilityElement(children: .combine)
     }
 
     private func goalTitle(_ b: Targets.StartingBreakdown) -> String {
-        b.ratePctPerWeek < 0 ? "To lose weight" : b.ratePctPerWeek > 0 ? "To gain weight" : "To hold your weight"
+        b.ratePctPerWeek < 0 ? "To Lose Weight" : b.ratePctPerWeek > 0 ? "To Gain Weight" : "To Hold Your Weight"
     }
 
     /// "About 0.9 lb a week (0.5% of your weight)"

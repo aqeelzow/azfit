@@ -5,7 +5,7 @@ import BridgeKit
 import Foundation
 
 // div: run Div's jobs by hand, run the evals, and serve chat's read tools to Claude.
-// Each job uses some of your ChatGPT plan's usage (your own `claude` login, never an API key).
+// Each job uses some of your ChatGPT or Claude plan's usage (your own login, never an API key).
 
 let usage = """
     Usage: div <command> [options]
@@ -16,6 +16,7 @@ let usage = """
       revise  <file>                 revise a meal estimate with an answer (a Div/evals/revise-meal fixture)
       workout <file>                 tweak the next set mid-workout (a Div/evals/in-workout fixture)
       chat    <message> [--data file]  chat with Div over a DivData file (default Div/evals/chat/data.json)
+              [--workout file]       as if asked mid-workout (a WorkoutContext, or a Div/evals/chat/mid-workout fixture)
       eval    [job] [filter]         run the evals for one job (e.g. chat, estimate-meal) or all of them
       tools   --data f --tools f [--log f]   serve the read tools over MCP on stdin/stdout (Claude starts this)
       weekly  [--week YYYY-MM-DD]    run the Sunday review now for everyone paired (default: the last Sunday)
@@ -24,6 +25,7 @@ let usage = """
       serve   [--pair]               be the bridge for the phone, like the menu bar app (and run Sunday reviews); --pair prints a pairing code
 
     Options: --json prints the full result. --ask-first turns off everything Div may do without asking.
+             --account chatgpt|claude picks the account Div runs on (default chatgpt; the menu bar app keeps its own choice).
     """
 
 var args = Array(CommandLine.arguments.dropFirst())
@@ -67,6 +69,9 @@ func describe(_ change: PlanChange) -> String {
     case .setCalorieTarget(let kcal): "calorie target -> \(kcal) kcal"
     case .setProteinTarget(let g): "protein -> \(g) g/kg"
     case .setLoad(let exercise, let load): "\(exercise) -> \(load) kg"
+    case .setPrescription(let exercise, let sets, let repMin, let repMax): "\(exercise) -> \(sets) x \(repMin)-\(repMax)"
+    case .addCustomExercise(let name, let muscles, let equipment):
+        "custom exercise \(name) (\(muscles.joined(separator: ", ")); \(equipment))"
     case .swapExercise(let from, let to, let weeks): "swap \(from) -> \(to)" + (weeks > 0 ? " for \(weeks) weeks" : " for good")
     case .moveSession(let session, let day, let once): "move \(session) -> \(day)" + (once ? " this week" : " in the plan")
     case .changeVolume(let muscle, let delta): "\(muscle) \(delta > 0 ? "+" : "")\(delta) sets/week"
@@ -86,11 +91,18 @@ func printRun(_ run: RunInfo) {
     print("\n(\(run.summary))")
 }
 
+/// The account to run on, from `--account`. Removed from the arguments before the command reads them.
+let account: DivAccount = {
+    guard args.contains("--account") else { return DivAccounts.standard }
+    guard let account = option("--account").flatMap(DivAccount.init(rawValue:)) else { fail("--account must be chatgpt or claude") }
+    return account
+}()
+
 @MainActor func makeDiv() throws -> Div {
     let executable = URL(filePath: CommandLine.arguments[0]).standardizedFileURL
     let path = executable.path.hasPrefix("/") ? executable.path : FileManager.default.currentDirectoryPath + "/" + executable.path
     return Div(
-        files: try DivFiles.locate(), claude: try CodexCLI.locate(), autonomy: flag("--ask-first") ? .askFirst : .standard,
+        files: try DivFiles.locate(), claude: try DivAccounts.locate(account), autonomy: flag("--ask-first") ? .askFirst : .standard,
         toolServer: [path, "tools"])
 }
 
@@ -197,9 +209,15 @@ do {
     case "chat":
         let div = try makeDiv()
         let dataPath = option("--data") ?? div.files.evalsURL.appending(path: "chat/data.json").path
+        struct MidWorkout: Decodable { var request: ChatRequest }
+        let workout = try option("--workout").map { path in
+            let file = try Data(contentsOf: URL(filePath: path))
+            return try (try? DivJSON.decode(MidWorkout.self, from: file))?.request.workout
+                ?? DivJSON.decode(WorkoutContext.self, from: file)
+        }
         guard !args.isEmpty else { fail("chat needs a message") }
         let data = try DivJSON.decode(DivData.self, from: Data(contentsOf: URL(filePath: dataPath)))
-        let r = try await div.chat(ChatRequest(message: args.joined(separator: " ")), data: data)
+        let r = try await div.chat(ChatRequest(message: args.joined(separator: " "), workout: workout), data: data)
         if json {
             try show(r)
         } else {
@@ -216,14 +234,14 @@ do {
         let pair = flag("--pair")
         let div = try makeDiv()
         let files = div.files
-        let cli = try CodexCLI.locate()
+        let cli = try DivAccounts.locate(account)
         let store = PairingStore.standard()
         let name = (Host.current().localizedName ?? "Mac") + " (div serve)"
         let jobs = PhoneJobs(
             div: { div }, people: .standard(), sampleData: PhoneJobs.sampleData(files),
             onRun: { name, run in print("ran \(name): \(run.summary)") })
         let server = BridgeServer(
-            store: store, bridgeName: name, status: { await cli.authStatus() },
+            store: store, bridgeName: name, status: { AccountStatus(account: cli.account, claude: await cli.authStatus()) },
             handle: { request in
                 switch request.job {
                 case .chat(let chat): print("chat: \(chat.message)")
@@ -233,6 +251,7 @@ do {
                 case .reviseMeal(let revision): print("meal answer: \(revision.answer)")
                 case .people: print("listing people for sign-in")
                 case .restore: print("restoring \(request.person?.uuidString.prefix(8) ?? "?") on a phone")
+                case .logoutBackup(let snapshot): print("logout backup: \(snapshot.rows.count) rows from the phone")
                 }
                 let outcome = await jobs.handle(request)
                 switch outcome {
@@ -243,6 +262,7 @@ do {
                 case .mealEstimated(let reply): print("meal: \(reply.estimate.mealName), \(reply.totals.kcal) kcal")
                 case .people(let people): print("people: \(people.count)")
                 case .restored(let reply): print("restored: \(reply.snapshot.rows.count) rows to the phone")
+                case .backupConfirmed(let rows): print("logout backup confirmed: \(rows) rows")
                 case .failed(let why): print("failed: \(why)")
                 }
                 return outcome
@@ -251,10 +271,9 @@ do {
                 print("listening on \(snapshot.port.map(String.init) ?? "-"), phones: \(snapshot.phones.map(\.name))")
                 if let problem = snapshot.problem { print(problem) }
             })
-        print("GPT-6.2 Astra: \(await cli.authStatus().label)")
+        print("\(cli.account.models): \(await cli.authStatus().label)")
         if pair {
-            let host = ProcessInfo.processInfo.hostName
-            let code = store.newCode(bridgeName: name, hosts: host.isEmpty ? [] : [host], port: BridgeService.preferredPort)
+            let code = store.newCode(bridgeName: name, hosts: HostAddresses.current(), port: BridgeService.preferredPort)
             print("Pairing code (paste it in the app, valid 15 minutes):\n\(code.text)")
         } else if store.pairings.isEmpty {
             fail("No phones paired yet. Run with --pair.")
@@ -312,7 +331,7 @@ do {
         let evals = DivEvals(div: div)
         let scenarios = evals.scenarios(jobs: jobs, filter: args.first)
         if scenarios.isEmpty { fail("no scenarios match") }
-        print("Running \(scenarios.count) scenarios through your ChatGPT plan...\n")
+        print("Running \(scenarios.count) scenarios through your \(account.name) plan...\n")
         let outcomes = await evals.run(scenarios) { o in
             print("\(o.passed ? "PASS" : "FAIL")  \(o.job.rawValue)/\(o.name): \(o.summary)")
             for d in o.details where !o.passed || d.hasPrefix("refused") { print("        \(d)") }

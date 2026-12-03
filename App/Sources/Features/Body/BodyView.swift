@@ -21,10 +21,10 @@ struct BodyView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .bottom) {
-                    LargeTitle(caption: "This week · \(Self.short(monday)) to \(Self.short(today))", title: "Body")
+                    LargeTitle(caption: "This Week · \(Self.short(monday)) to \(Self.short(today))", title: "Body")
                     Spacer()
                     HStack(spacing: 10) {
-                        IconButton(systemImage: "viewfinder", label: "Body scan") { router.present(.scan) }
+                        IconButton(systemImage: "viewfinder", label: "Body Scan") { router.present(.scan) }
                         IconButton(systemImage: "chart.line.uptrend.xyaxis", label: "Progress") { router.push(.progress) }
                     }
                 }
@@ -38,7 +38,7 @@ struct BodyView: View {
                     }
                     .padding(.top, 14)
                 }
-                SectionHeader(title: "Sets this week", note: "Line is your target").padding(.top, 24)
+                SectionHeader(title: "Sets This Week", note: "Line Is Your Target").padding(.top, 24)
                 VStack(spacing: 0) {
                     ForEach(Library.standard.muscleGroups) { group in
                         let muscles = volume.filter { $0.muscle.group == group.id }
@@ -103,7 +103,7 @@ struct BodyView: View {
                     HStack(spacing: 3) {
                         ForEach(1..<6) { level in swatch(AZColor.ramp[level]) }
                     }
-                    Text("More sets")
+                    Text("More Sets")
                 }
                 Spacer()
                 HStack(spacing: 6) {

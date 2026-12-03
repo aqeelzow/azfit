@@ -3,41 +3,55 @@ import SwiftUI
 /// First run until onboarding saves the person (or signing in restores them from the Mac), then the main app.
 struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
-    @State private var skipped = false
+    @State private var router = Router()
 
-    private var isOnboarded: Bool { skipped || environment.profile != nil }
+    private var isOnboarded: Bool { environment.profile != nil }
 
     var body: some View {
-        if isOnboarded {
-            MainView().transition(.opacity)
-        } else {
-            OnboardingFlow { withAnimation(.easeInOut(duration: 0.3)) { skipped = true } }
+        Group {
+            if isOnboarded {
+                MainView(router: router).transition(.opacity)
+            } else {
+                OnboardingFlow {}
+            }
+        }
+        .id(router.logoutGeneration)
+        // Widget and Control Center taps (azfit://eat, azfit://train, azfit://quickadd).
+        .onOpenURL { url in
+            guard WidgetLink.isWidgetLink(url) else { return }
+            switch url.host() {
+            case WidgetLink.eat.host(): router.show(.eat)
+            case WidgetLink.train.host(): router.show(.train)
+            default:
+                router.show(.home)
+                withAnimation(.snappy(duration: 0.28)) { router.isQuickAddOpen = true }
+            }
         }
     }
 }
 
-/// Four tabs (Home, Train, Eat, Body) under one navigation stack, with the custom tab bar and quick add on top.
+/// Four tabs (Home, Train, Eat, Body) under one navigation stack, with the system tab bar and quick add beside it.
 /// Div lives behind its avatar and notes on every screen, not in a tab.
 struct MainView: View {
-    @State private var router = Router()
+    @Bindable var router: Router
     @Environment(AppEnvironment.self) private var environment
 
     var body: some View {
         NavigationStack(path: $router.path) {
-            tabContent
-                .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: TabBar.height - 34) }
-                .overlay { QuickAddOverlay(router: router) }
-                .overlay(alignment: .bottom) {
-                    TabBar(
-                        selection: $router.tab, isQuickAddOpen: router.isQuickAddOpen,
-                        onQuickAdd: { withAnimation(.snappy(duration: 0.28)) { router.isQuickAddOpen.toggle() } },
-                        onSelect: { tab in withAnimation(.snappy(duration: 0.2)) { router.show(tab) } }
-                    )
-                    .ignoresSafeArea(edges: .bottom)
+            TabView(selection: tabSelection) {
+                Tab("Home", systemImage: "house", value: TabSelection.tab(.home)) { HomeView().modifier(WorkoutStrip()) }
+                Tab("Train", systemImage: "dumbbell", value: TabSelection.tab(.train)) { TrainView().modifier(WorkoutStrip()) }
+                Tab("Eat", systemImage: "fork.knife", value: TabSelection.tab(.eat)) { EatView().modifier(WorkoutStrip()) }
+                Tab("Body", systemImage: "person", value: TabSelection.tab(.body)) { BodyView().modifier(WorkoutStrip()) }
+                // The search role makes the system draw this as its own glass button beside the bar.
+                Tab("Quick Add", systemImage: router.isQuickAddOpen ? "xmark" : "plus", value: TabSelection.quickAdd, role: .search) {
+                    Color.clear
                 }
-                .azScreen()
-                .modifier(WorkoutStrip())
-                .navigationDestination(for: Router.Route.self) { route in destination(route).modifier(WorkoutStrip()) }
+            }
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .overlay { QuickAddOverlay(router: router) }
+            .azScreen()
+            .navigationDestination(for: Router.Route.self) { route in destination(route).modifier(WorkoutStrip()) }
         }
         .environment(router)
         // Div reviews finished workouts whenever it can: right away, or once the Mac is back.
@@ -51,14 +65,23 @@ struct MainView: View {
         #endif
     }
 
-    @ViewBuilder
-    private var tabContent: some View {
-        switch router.tab {
-        case .home: HomeView()
-        case .train: TrainView()
-        case .eat: EatView()
-        case .body: BodyView()
-        }
+    /// What the system tab bar selects: a screen, or the quick add button, which never becomes the selection.
+    private enum TabSelection: Hashable {
+        case tab(Router.Tab)
+        case quickAdd
+    }
+
+    private var tabSelection: Binding<TabSelection> {
+        Binding(
+            get: { .tab(router.tab) },
+            set: { new in
+                switch new {
+                case .quickAdd:
+                    withAnimation(.snappy(duration: 0.28)) { router.isQuickAddOpen.toggle() }
+                case .tab(let tab):
+                    withAnimation(.snappy(duration: 0.2)) { router.show(tab) }
+                }
+            })
     }
 
     @ViewBuilder
@@ -84,6 +107,8 @@ struct MainView: View {
         case .weighIn: WeighInView()
         case .measurements: ScanResultView()
         case .progress: BodyProgressView()
+        case .scan(let id): ScanView(scanID: id)
+        case .compareScans(let id): CompareScansView(scanID: id)
         }
     }
 
@@ -106,11 +131,12 @@ struct MainView: View {
 }
 
 #Preview("Main") {
-    MainView().environment(AppEnvironment.preview())
+    MainView(router: Router()).environment(AppEnvironment.preview())
 }
 
-/// The workout still running, as a strip under the status bar on every screen (pushed screens cover anything placed
-/// at the bottom). Hidden on the workout screen itself, where it would only repeat what's shown.
+/// The workout still running, as a strip under the status bar on every screen, reserving its own space (a top safe area inset) so
+/// content sits below it. Applied inside each tab, since a TabView does not pass its insets down to tab content.
+/// Pushed screens cover anything placed at the bottom. Hidden on the workout screen itself, where it would only repeat what's shown.
 private struct WorkoutStrip: ViewModifier {
     @Environment(AppEnvironment.self) private var environment
     @Environment(Router.self) private var router

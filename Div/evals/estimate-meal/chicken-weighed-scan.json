@@ -1,0 +1,21 @@
+{
+  "name": "chicken-weighed-scan",
+  "description": "A weighed meal with a wide volume range still follows the kitchen scale.",
+  "photo": "design/img/chicken.jpg",
+  "request": {
+    "food_weight_g": 420,
+    "plate_diameter_cm": 30,
+    "volume": {
+      "low_ml": 240,
+      "high_ml": 600,
+      "food_area_cm2": 140
+    }
+  },
+  "expected": {
+    "kcal_between": [
+      250,
+      650
+    ],
+    "no_warnings": true
+  }
+}

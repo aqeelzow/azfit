@@ -57,7 +57,7 @@ struct WasValue: View {
 #Preview {
     VStack(spacing: 16) {
         DivNote(title: "I lowered set 3 to 6 reps", message: "You got 6 on set 2. Matching it keeps your form clean.") {
-            PillButton(title: "Keep 8 reps", systemImage: "arrow.uturn.backward") {}
+            PillButton(title: "Keep 8 Reps", systemImage: "arrow.uturn.backward") {}
         }
         DivNote(
             title: "Back to 8. Your call.", message: "If set 3 stalls early, stop at 6.", tone: .settled, mood: .side, actionsOnRight: true

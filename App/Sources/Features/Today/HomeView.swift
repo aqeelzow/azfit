@@ -20,18 +20,20 @@ struct HomeView: View {
                     Button {
                         router.push(.memory)
                     } label: {
-                        PhotoTile(name: "avatar", size: 44, radius: 14)
+                        DivAvatar(size: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Profile")
+                    .accessibilityLabel("Div")
                 }
                 WeekStrip((try? store.week(today: today)) ?? []) { day in
                     router.showTrain(on: day.day)
                 }
                 .padding(.top, 16)
-                if let session = try? store.todaySession(today: today) {
+                if environment.live.isActive {
+                    liveCard(environment.live).padding(.top, 20)
+                } else if let session = try? store.todaySession(today: today) {
                     todayCard(session).padding(.top, 20)
-                } else if let finished = try? store.weekSessions(today: today).first(where: { $0.day == today && $0.done }) {
+                } else if let finished = finishedToday {
                     doneCard(finished).padding(.top, 20)
                 } else {
                     restCard.padding(.top, 20)
@@ -58,6 +60,33 @@ struct HomeView: View {
         }
     }
 
+    /// The session done today, whatever day it was planned for.
+    private var finishedToday: SessionPreview? {
+        (try? store.weekSessions(today: today))?.first { session in
+            guard session.done else { return false }
+            return session.day == today || (try? store.loggedWorkout(sessionID: session.session.id, today: today))?.workout.day == today
+        }
+    }
+
+    /// The workout running now, on whatever day it was planned for. Tap to go back to it.
+    private func liveCard(_ live: LiveWorkout) -> some View {
+        Button {
+            if let id = live.sessionID { router.push(.workout(id)) }
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("In Progress").font(.az(14, .semibold)).foregroundStyle(AZColor.divInk)
+                Text(live.sessionName).font(.az(40, .heavy)).tracking(-1.4)
+                Text("\(live.setsDone) of \(live.setsTotal) sets done. Tap to go back to it.").font(.az(14.5)).foregroundStyle(
+                    AZColor.divMuted)
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AZColor.divTint, in: .rect(cornerRadius: 32, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
     /// Today's session is done: its name with a check mark, and what's next.
     private func doneCard(_ session: SessionPreview) -> some View {
         let next = (try? store.sessionsAhead(today: today))?.first { $0.day > today }
@@ -67,7 +96,7 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundStyle(AZColor.divInk)
-                    Text("Done today").font(.az(14, .semibold)).foregroundStyle(AZColor.divInk)
+                    Text("Done Today").font(.az(14, .semibold)).foregroundStyle(AZColor.divInk)
                 }
                 Text(session.session.name).font(.az(40, .heavy)).tracking(-1.4)
                 Text(next.map { "Next: \($0.session.name), \(AppEnvironment.caption($0.day))" } ?? "Nothing else planned this week")
@@ -90,7 +119,7 @@ struct HomeView: View {
         } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Today").font(.az(14, .semibold)).foregroundStyle(AZColor.divInk)
-                Text("Rest day").font(.az(40, .heavy)).tracking(-1.4)
+                Text("Rest Day").font(.az(40, .heavy)).tracking(-1.4)
                 Text(next.map { "Next: \($0.session.name), \(AppEnvironment.caption($0.day))" } ?? "Nothing else planned this week")
                     .font(.az(14.5)).foregroundStyle(AZColor.divMuted)
             }
@@ -158,14 +187,14 @@ struct HomeView: View {
     @ViewBuilder
     private var sessionNote: some View {
         if !environment.reviewing.isEmpty {
-            DivNote(title: "Reviewing your workout", message: "Div is looking at every set to plan next time.", tone: .settled) {
+            DivNote(title: "Reviewing Your Workout", message: "Div is looking at every set to plan next time.", tone: .settled) {
                 EmptyView()
             }
         } else if let workout = try? store.reviewedWorkout(on: today), let note = workout.divNote {
             DivNote(title: "After \(workout.name)", message: note) {
                 // Only when the review made a change: "keep the load" has nothing to see.
                 if reviewChangedLoads {
-                    PillButton(title: "See changes") { router.push(.divLog) }
+                    PillButton(title: "See Changes") { router.push(.divLog) }
                 }
             }
         } else if let problem = environment.reviewProblem {
@@ -276,5 +305,5 @@ struct HomeView: View {
 }
 
 #Preview {
-    MainView().environment(AppEnvironment.preview())
+    MainView(router: Router()).environment(AppEnvironment.preview())
 }

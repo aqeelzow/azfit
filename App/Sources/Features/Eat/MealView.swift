@@ -1,3 +1,4 @@
+import AZMath
 import AZModel
 import AZStore
 import AZSync
@@ -9,6 +10,7 @@ import SwiftUI
 struct MealView: View {
     let photo: MealPhoto
 
+    @AppStorage(FoodScanView.plateDiameterKey) private var plateDiameter = 0.0
     @Environment(Router.self) private var router
     @Environment(AppEnvironment.self) private var environment
     @Environment(\.dismiss) private var dismiss
@@ -25,7 +27,11 @@ struct MealView: View {
     @State private var isWeighing = false
     /// Why the last answer or weight didn't go through; the estimate on screen stays.
     @State private var problem: String?
+    /// The ingredient being edited, by its place in the estimate.
+    @State private var editing: EditTarget?
     @FocusState private var focus: Field?
+
+    private struct EditTarget: Identifiable { let id: Int }
 
     private enum Phase: Equatable {
         case looking
@@ -43,10 +49,11 @@ struct MealView: View {
                 header
                 VStack(alignment: .leading, spacing: 0) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(current?.estimate.mealName ?? "Your meal").font(.az(22, .heavy)).tracking(-0.44)
+                        Text(displayName).font(.az(22, .heavy)).tracking(-0.44)
                         Text(when).font(.az(14)).foregroundStyle(AZColor.muted)
                     }
                     .padding(.top, 18)
+                    if current == nil, photo.volume != nil { ladder.padding(.top, 20) }
                     if let current {
                         estimate(current).padding(.top, 14)
                         ladder.padding(.top, 20)
@@ -54,9 +61,9 @@ struct MealView: View {
                         breakdown(current).padding(.top, 18)
                     } else if case .failed(let reason) = phase {
                         failed(reason).padding(.top, 18)
-                    } else {
+                    } else if phase != .ready {
                         DivNote(
-                            title: "Looking at your photo", message: "Div is working out what's on the plate. Usually 10 to 20 seconds."
+                            title: "Looking at Your Photo", message: "Div is working out what's on the plate. Usually 10 to 20 seconds."
                         )
                         .padding(.top, 18)
                     }
@@ -79,17 +86,35 @@ struct MealView: View {
             }
         }
         .azScreen()
+        .sheet(item: $editing) { target in
+            if let item = current?.estimate.items[safe: target.id] {
+                IngredientEditSheet(item: item) { updated in applyEdit(at: target.id, updated) }
+            }
+        }
         .task {
             image = await Task.detached { PhotoPrep.image(from: photo.jpeg, maxPixels: 900) }.value
+            #if DEBUG && targetEnvironment(simulator)
+            if photo.jpeg.isEmpty, photo.volume != nil {
+                phase = .ready
+                return
+            }
+            #endif
             if current == nil { await estimate() }
         }
+    }
+
+    private var displayName: String {
+        #if DEBUG && targetEnvironment(simulator)
+        if photo.jpeg.isEmpty, photo.volume != nil { return "Synthetic food scan" }
+        #endif
+        return current?.estimate.mealName ?? "Your meal"
     }
 
     /// "Lunch · 1:12 PM", with the day when it isn't today.
     private var when: String {
         let time = photo.takenAt.formatted(date: .omitted, time: .shortened)
         let day = Calendar.current.isDateInToday(photo.takenAt) ? "" : "\(SnapMealView.dayLabel(photo.takenAt)) · "
-        return "\(Meal.mealTime(at: photo.takenAt)) · \(day)\(time)"
+        return "\(photo.slot?.title ?? Meal.mealTime(at: photo.takenAt)) · \(day)\(time)"
     }
 
     // MARK: Header
@@ -116,7 +141,7 @@ struct MealView: View {
             HStack {
                 darkButton("chevron.left", "Back") { dismiss() }
                 Spacer()
-                darkButton("ellipsis", "Ask Div about this meal") { router.push(.chat) }
+                darkButton("ellipsis", "Ask Div About This Meal") { router.push(.chat) }
             }
             .padding(.horizontal, AZSpacing.gutter)
             .padding(.bottom, 196 - 56 - 44)
@@ -158,10 +183,18 @@ struct MealView: View {
 
     /// How sure the estimate is: from the photo, then your answer, then weighing it.
     private var ladder: some View {
-        HStack(spacing: 8) {
-            rung("Photo", done: true)
-            rung("Your answer", done: answered != nil)
-            rung("Weighed", done: weighedG != nil)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                rung("Photo", done: true)
+                rung("Your Answer", done: answered != nil)
+                if photo.volume != nil { rung("Scan", done: true) }
+                rung("Weighed", done: weighedG != nil)
+            }
+            if let v = photo.volume {
+                Text("Measured \(Int(v.lowMl.rounded(.down))) to \(Int(v.highMl.rounded(.up))) ml. Weighing is more accurate.").font(
+                    .az(14)
+                ).foregroundStyle(AZColor.muted)
+            }
         }
     }
 
@@ -187,7 +220,7 @@ struct MealView: View {
     @ViewBuilder
     private func question(_ reply: MealEstimateReply) -> some View {
         if phase == .revising {
-            DivNote(title: "Updating the estimate", message: "Div is redoing the numbers with what you told it.")
+            DivNote(title: "Updating the Estimate", message: "Div is redoing the numbers with what you told it.")
         } else if let answered, let before {
             HStack(alignment: .top, spacing: 12) {
                 DivAvatar(size: 36, mood: .proud)
@@ -200,7 +233,7 @@ struct MealView: View {
                     Text(answered).font(.az(14)).foregroundStyle(AZColor.divMuted).fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 8) {
                         PillButton(title: "Undo", systemImage: "arrow.uturn.backward") { undo() }
-                        if weighedG == nil { PillButton(title: "Weigh it", systemImage: "scalemass") { startWeighing() } }
+                        if weighedG == nil { PillButton(title: "Weigh It", systemImage: "scalemass") { startWeighing() } }
                     }
                     .padding(.top, 8)
                     if isWeighing { weighField.padding(.top, 10) }
@@ -215,10 +248,10 @@ struct MealView: View {
             questionField(reply.estimate.followUpQuestion)
         } else if weighedG == nil {
             DivNote(
-                title: "Confident enough to log", message: reply.estimate.assumptions.first ?? "Weigh it if you want the range tighter.",
+                title: "Confident Enough to Log", message: reply.estimate.assumptions.first ?? "Weigh it if you want the range tighter.",
                 tone: .settled, mood: .side
             ) {
-                PillButton(title: "Weigh it", systemImage: "scalemass", style: .fill) { startWeighing() }
+                PillButton(title: "Weigh It", systemImage: "scalemass", style: .fill) { startWeighing() }
             }
             if isWeighing { weighField.padding(.top, 10) }
         }
@@ -226,7 +259,7 @@ struct MealView: View {
 
     private func questionField(_ question: String) -> some View {
         HStack(spacing: 8) {
-            TextField("", text: $draft, prompt: Text("Your answer").foregroundStyle(AZColor.faint))
+            TextField("", text: $draft, prompt: Text("Your Answer").foregroundStyle(AZColor.faint))
                 .font(.az(15, .medium))
                 .focused($focus, equals: .answer)
                 .submitLabel(.send)
@@ -253,7 +286,7 @@ struct MealView: View {
             .padding(.horizontal, 16)
             .frame(height: 46)
             .background(AZColor.card, in: .capsule)
-            PillButton(title: "Use it", style: .dark, height: 46) { Task { await weigh() } }
+            PillButton(title: "Use It", style: .dark, height: 46) { Task { await weigh() } }
                 .disabled(Self.grams(grams) == nil)
         }
     }
@@ -264,8 +297,14 @@ struct MealView: View {
         let old = Set((before?.estimate.items ?? reply.estimate.items).map { $0.name.lowercased() })
         return VStack(alignment: .leading, spacing: 0) {
             HairlineStack {
-                ForEach(Array(reply.estimate.items.enumerated()), id: \.offset) { _, item in
-                    row(item, isNew: answered != nil && !old.contains(item.name.lowercased()))
+                ForEach(Array(reply.estimate.items.enumerated()), id: \.offset) { index, item in
+                    Button {
+                        editing = EditTarget(id: index)
+                    } label: {
+                        row(item, isNew: answered != nil && !old.contains(item.name.lowercased()))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Edit ingredient")
                 }
             }
             HStack(spacing: 18) {
@@ -281,16 +320,21 @@ struct MealView: View {
     }
 
     private func row(_ item: MealItem, isNew: Bool) -> some View {
-        HStack(spacing: 0) {
-            Text(item.name).fontWeight(.semibold).foregroundStyle(isNew ? AZColor.divInk : AZColor.ink).lineLimit(1)
+        HStack(spacing: 8) {
+            Text(item.name).fontWeight(.semibold).foregroundStyle(isNew ? AZColor.divInk : AZColor.ink).lineLimit(2)
+                .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            Text(item.portion).foregroundStyle(AZColor.muted).lineLimit(1).frame(maxWidth: 110, alignment: .trailing)
+            Text(item.portion).foregroundStyle(AZColor.muted).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: 140, alignment: .trailing)
             Text("\(Int(item.kcal.rounded()))").fontWeight(.bold).foregroundStyle(isNew ? AZColor.divInk : AZColor.ink)
-                .frame(width: 52, alignment: .trailing)
+                .frame(width: 44, alignment: .trailing)
+            Image(systemName: "pencil").font(.system(size: 13, weight: .semibold)).foregroundStyle(AZColor.faint)
         }
         .font(.az(15))
         .monospacedDigit()
-        .frame(height: 36)
+        .frame(minHeight: 40)
+        .padding(.vertical, 2)
+        .contentShape(.rect)
     }
 
     private func macro(_ name: String, _ grams: Double) -> some View {
@@ -305,11 +349,11 @@ struct MealView: View {
     private func failed(_ reason: String) -> some View {
         DivNote(title: "Couldn't estimate this one", message: reason, tone: .settled, mood: .side) {
             if environment.bridge.isReady {
-                PillButton(title: "Try again", systemImage: "arrow.clockwise", style: .fill) { Task { await estimate() } }
+                PillButton(title: "Try Again", systemImage: "arrow.clockwise", style: .fill) { Task { await estimate() } }
             } else {
-                PillButton(title: "Connect your Mac", style: .fill) { router.push(.connectMac) }
+                PillButton(title: "Connect Your Mac", style: .fill) { router.push(.connectMac) }
             }
-            PillButton(title: "Add it yourself", style: .fill) {
+            PillButton(title: "Add It Yourself", style: .fill) {
                 router.replaceTop(with: .addFood(nil))
             }
         }
@@ -320,7 +364,10 @@ struct MealView: View {
     private func request(note: String? = nil, grams: Double? = nil) -> MealPhotoRequest {
         let recent = (try? environment.store.recentMeals()) ?? []
         return MealPhotoRequest(
-            photo: photo.jpeg, mediaType: .jpeg, note: note, foodWeightG: grams, mealTime: Meal.mealTime(at: photo.takenAt),
+            photo: photo.jpeg, mediaType: .jpeg, note: note,
+            plateDiameterCm: photo.volume == nil && plateDiameter > 0 ? plateDiameter : nil,
+            foodWeightG: grams, volume: photo.volume,
+            mealTime: Meal.mealTime(at: photo.takenAt),
             similarMeals: recent.isEmpty ? nil : recent.map(\.similar))
     }
 
@@ -342,7 +389,9 @@ struct MealView: View {
         focus = nil
         problem = nil
         phase = .revising
-        if let reply = await ask(.reviseMeal(MealRevisionRequest(previous: current.estimate, question: question, answer: text))) {
+        if let reply = await ask(
+            .reviseMeal(MealRevisionRequest(previous: current.estimate, question: question, answer: text, volume: photo.volume)))
+        {
             before = current
             self.current = reply
             answered = "You said: \(text)"
@@ -385,6 +434,30 @@ struct MealView: View {
         if current == nil { phase = .failed(reason) } else { problem = reason }
     }
 
+    /// Saves an edited ingredient (nil removes it) into the estimate on screen. Nothing is logged yet, so this changes
+    /// the draft only; the totals are re-added from the items (D-010), Undo brings the old estimate back, and Div's
+    /// next revision starts from the edited items.
+    private func applyEdit(at index: Int, _ updated: MealItem?) {
+        guard var reply = current, reply.estimate.items.indices.contains(index) else { return }
+        let name = reply.estimate.items[index].name
+        if before == nil { before = reply }
+        if let updated {
+            reply.estimate.items[index] = updated
+            answered = [answered, "You edited \(name)."].compactMap { $0 }.joined(separator: " ")
+        } else {
+            reply.estimate.items.remove(at: index)
+            answered = [answered, "You removed \(name)."].compactMap { $0 }.joined(separator: " ")
+        }
+        let oldKcal = Double(reply.totals.kcal)
+        reply.totals = MealMath.totals(reply.estimate.items)
+        if oldKcal > 0 {
+            let ratio = Double(reply.totals.kcal) / oldKcal
+            reply.estimate.kcalLow *= ratio
+            reply.estimate.kcalHigh *= ratio
+        }
+        current = reply
+    }
+
     private func startWeighing() {
         isWeighing = true
         focus = .grams
@@ -402,7 +475,7 @@ struct MealView: View {
         let meal = Meal(
             day: Day.string(photo.takenAt), at: photo.takenAt, name: reply.estimate.mealName, kcal: Double(reply.totals.kcal),
             kcalLow: reply.estimate.kcalLow, kcalHigh: reply.estimate.kcalHigh, proteinG: reply.totals.proteinG,
-            carbsG: reply.totals.carbsG, fatG: reply.totals.fatG, source: .photo)
+            carbsG: reply.totals.carbsG, fatG: reply.totals.fatG, source: .photo, slot: photo.slot)
         do {
             try environment.store.logMeal(meal)
             environment.changed()
@@ -423,6 +496,103 @@ struct MealView: View {
     private static func grams(_ text: String) -> Double? {
         Double(text.trimmingCharacters(in: .whitespaces)).flatMap { $0 > 0 && $0 < 5000 ? $0 : nil }
     }
+}
+
+/// Edits one ingredient: the full name and portion, the amount in grams, and its macros. Changing the grams scales
+/// the macros; typing a macro or calories wins over that (MealMath.edited). Remove takes it out of the estimate.
+private struct IngredientEditSheet: View {
+    let item: MealItem
+    var onSave: (MealItem?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var portion: String
+    @State private var grams: String
+    @State private var kcal: String
+    @State private var protein: String
+    @State private var carbs: String
+    @State private var fat: String
+
+    init(item: MealItem, onSave: @escaping (MealItem?) -> Void) {
+        self.item = item
+        self.onSave = onSave
+        _name = State(initialValue: item.name)
+        _portion = State(initialValue: item.portion)
+        _grams = State(initialValue: Self.text(item.grams))
+        _kcal = State(initialValue: Self.text(item.kcal))
+        _protein = State(initialValue: Self.text(item.proteinG))
+        _carbs = State(initialValue: Self.text(item.carbsG))
+        _fat = State(initialValue: Self.text(item.fatG))
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Edit Ingredient").font(.az(22, .heavy)).tracking(-0.44)
+                field("Name", $name, numeric: false)
+                field("Portion", $portion, numeric: false)
+                field("Amount (g)", $grams)
+                HStack(spacing: 10) {
+                    field("Calories", $kcal)
+                    field("Protein (g)", $protein)
+                }
+                HStack(spacing: 10) {
+                    field("Carbs (g)", $carbs)
+                    field("Fat (g)", $fat)
+                }
+                PrimaryButton(title: "Save") { save() }
+                    .disabled(edited == nil)
+                    .opacity(edited == nil ? 0.4 : 1)
+                PillButton(title: "Remove Ingredient", systemImage: "trash", style: .fill) {
+                    onSave(nil)
+                    dismiss()
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(AZSpacing.gutter)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .presentationDetents([.large])
+        .background(AZColor.background)
+    }
+
+    private func field(_ label: String, _ text: Binding<String>, numeric: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            SectionLabel(text: label)
+            TextField("", text: text, axis: numeric ? .horizontal : .vertical)
+                .font(.az(17, .semibold))
+                .monospacedDigit()
+                .keyboardType(numeric ? .decimalPad : .default)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 50)
+                .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var edited: MealItem? {
+        guard let g = Self.number(grams), let k = Self.number(kcal), let p = Self.number(protein), let c = Self.number(carbs),
+            let f = Self.number(fat)
+        else { return nil }
+        return MealMath.edited(item, name: name, portion: portion, grams: g, kcal: k, proteinG: p, carbsG: c, fatG: f)
+    }
+
+    private func save() {
+        guard let edited else { return }
+        onSave(edited)
+        dismiss()
+    }
+
+    private static func text(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%.1f", value)
+    }
+
+    private static func number(_ text: String) -> Double? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? 0 : Double(trimmed)
+    }
+}
+
+extension Array {
+    fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
 /// The likely range as a soft band, with a tick at the estimate. The track runs from 60% to 140% of the estimate.

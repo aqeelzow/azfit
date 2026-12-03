@@ -5,10 +5,81 @@ public struct ChatRequest: Codable, Sendable, Equatable {
     public var message: String
     /// The conversation so far, oldest first.
     public var history: [ChatMessage]
+    /// What they're doing right now, when they ask in the middle of a workout (D-041). Optional on the wire: an older
+    /// phone doesn't send it and an older bridge ignores it.
+    public var workout: WorkoutContext?
 
-    public init(message: String, history: [ChatMessage] = []) {
+    public init(message: String, history: [ChatMessage] = [], workout: WorkoutContext? = nil) {
         self.message = message
         self.history = history
+        self.workout = workout
+    }
+}
+
+/// The exercise in progress as the workout screen shows it. Weights are in the person's unit, as text, so Div can quote
+/// them as they are. Anything not known is left out, never filled in.
+public struct WorkoutContext: Codable, Sendable, Equatable {
+    public var session: String
+    public var exercise: String
+    /// "kg" or "lb".
+    public var liftUnit: String
+    public var sets: Int
+    public var repMin: Int
+    public var repMax: Int
+    /// Reps the plan says to leave in reserve.
+    public var targetRir: Double
+    /// "100 lb". Missing when the plan has no weight for it yet.
+    public var plannedLoad: String?
+    /// Today's sets of this exercise, in order.
+    public var done: [DoneSet]
+    /// What's in the weight field for the next set, and where it came from ("your plan", "Div's starting guess").
+    public var nextLoad: String?
+    public var nextLoadFrom: String?
+    public var nextReps: Int?
+    /// What the app's coaching (Div) said after the last set.
+    public var coaching: String?
+    /// The question Div just asked that they answered with "Chat".
+    public var question: String?
+    /// Seconds of rest left. Missing when no rest is running.
+    public var restLeftS: Int?
+    /// The exercises still to come, in order.
+    public var upNext: [String]
+
+    public struct DoneSet: Codable, Sendable, Equatable {
+        /// "100 lb"
+        public var load: String
+        public var reps: Int
+        /// Missing when the person didn't say.
+        public var rir: Double?
+
+        public init(load: String, reps: Int, rir: Double? = nil) {
+            self.load = load
+            self.reps = reps
+            self.rir = rir
+        }
+    }
+
+    public init(
+        session: String, exercise: String, liftUnit: String, sets: Int, repMin: Int, repMax: Int, targetRir: Double,
+        plannedLoad: String? = nil, done: [DoneSet] = [], nextLoad: String? = nil, nextLoadFrom: String? = nil, nextReps: Int? = nil,
+        coaching: String? = nil, question: String? = nil, restLeftS: Int? = nil, upNext: [String] = []
+    ) {
+        self.session = session
+        self.exercise = exercise
+        self.liftUnit = liftUnit
+        self.sets = sets
+        self.repMin = repMin
+        self.repMax = repMax
+        self.targetRir = targetRir
+        self.plannedLoad = plannedLoad
+        self.done = done
+        self.nextLoad = nextLoad
+        self.nextLoadFrom = nextLoadFrom
+        self.nextReps = nextReps
+        self.coaching = coaching
+        self.question = question
+        self.restLeftS = restLeftS
+        self.upNext = upNext
     }
 }
 
@@ -54,6 +125,8 @@ public struct DivData: Codable, Sendable, Equatable {
     public var days: [FoodDay]
     public var workouts: [Workout]
     public var divLog: [LogEntry]
+    /// Exercises Div added that the library doesn't have, so `search_exercises` finds them.
+    public var customExercises: [CustomExercise]?
 
     public struct Profile: Codable, Sendable, Equatable {
         public var name: String?

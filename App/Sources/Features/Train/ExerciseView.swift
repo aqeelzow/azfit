@@ -26,7 +26,7 @@ struct ExerciseView: View {
                 EmptyView()
             } trailing: {
                 if !uses.isEmpty {
-                    IconButton(systemImage: "arrow.left.arrow.right", label: "Swap for another exercise") {
+                    IconButton(systemImage: "arrow.left.arrow.right", label: "Swap for Another Exercise") {
                         router.push(.swapExercise(exerciseID))
                     }
                 }
@@ -39,7 +39,7 @@ struct ExerciseView: View {
                         if let problem {
                             Text(problem).font(.az(14)).foregroundStyle(AZColor.muted).padding(.top, 10)
                         }
-                        SectionHeader(title: "Muscles worked").padding(.top, 26)
+                        SectionHeader(title: "Muscles Worked").padding(.top, 26)
                         muscles(exercise).padding(.top, 10)
                         if let last, !last.isEmpty {
                             lastTime(last).padding(.top, 26)
@@ -75,9 +75,9 @@ struct ExerciseView: View {
         let from = uses.lazy.compactMap(\.row.swappedFromID).first
         let fromName = from.flatMap { library.exercise($0)?.name }
         if let divSwap {
-            DivNote(title: "Swapped in by Div", message: divSwap.proposal.reason) {
+            DivNote(title: "Swapped In by Div", message: divSwap.proposal.reason) {
                 if divSwap.canUndo(at: .now) {
-                    PillButton(title: fromName.map { "Go back to \($0)" } ?? "Undo", systemImage: "arrow.uturn.backward") {
+                    PillButton(title: fromName.map { "Go Back to \($0)" } ?? "Undo", systemImage: "arrow.uturn.backward") {
                         undo(divSwap)
                     }
                 }
@@ -86,7 +86,7 @@ struct ExerciseView: View {
             DivNote(
                 title: "You swapped this in", message: "It replaced \(fromName) in your plan.", tone: .settled, mood: .side
             ) {
-                PillButton(title: "Go back to \(fromName)", systemImage: "arrow.uturn.backward", style: .fill) {
+                PillButton(title: "Go Back to \(fromName)", systemImage: "arrow.uturn.backward", style: .fill) {
                     swapBack(to: from)
                 }
             }
@@ -128,7 +128,7 @@ struct ExerciseView: View {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 Text("\(group.load) × \(group.reps.map(String.init).joined(separator: ", "))").font(.az(15, .bold))
             }
-            Text("Last time you did it").font(.az(13.5)).foregroundStyle(AZColor.muted)
+            Text("Last Time You Did It").font(.az(13.5)).foregroundStyle(AZColor.muted)
         }
         .monospacedDigit()
         .padding(.horizontal, 16)

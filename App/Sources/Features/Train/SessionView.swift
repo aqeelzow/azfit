@@ -11,6 +11,8 @@ struct SessionView: View {
     @Environment(AppEnvironment.self) private var environment
     /// A logged set being changed.
     @State private var editing: SetEdit?
+    /// The exercise row swiped open, if any.
+    @State private var openLine: UUID?
 
     var body: some View {
         let today = environment.today
@@ -39,11 +41,19 @@ struct SessionView: View {
                         HairlineStack {
                             ForEach(session.lines) { line in
                                 Button {
-                                    router.push(.exercise(line.exerciseID))
+                                    if openLine != nil {
+                                        withAnimation(.snappy(duration: 0.25)) { openLine = nil }
+                                    } else {
+                                        router.push(.exercise(line.exerciseID))
+                                    }
                                 } label: {
                                     row(line)
                                 }
                                 .buttonStyle(.plain)
+                                .swipeToDelete(id: line.id, openID: $openLine) {
+                                    try? environment.store.removePlannedExercise(sessionID: sessionID, exerciseID: line.exerciseID)
+                                    environment.changed()
+                                }
                             }
                         }
                         .padding(.top, 4)
@@ -53,8 +63,11 @@ struct SessionView: View {
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                .onScrollPhaseChange { _, phase in
+                    if phase == .interacting, openLine != nil { withAnimation(.snappy(duration: 0.25)) { openLine = nil } }
+                }
                 PrimaryButton(
-                    title: session.done ? "Do it again" : session.day == today ? "Start" : "Start it now",
+                    title: session.done ? "Do It Again" : session.day == today ? "Start" : "Start It Now",
                     trailingImage: "play.fill", style: session.done ? .soft : .dark
                 ) {
                     router.push(.workout(sessionID))
@@ -84,7 +97,7 @@ struct SessionView: View {
                 exercise: Library.standard.exercise(set.exerciseID)?.name ?? set.exerciseID)
         }
         return VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Logged \(AppEnvironment.caption(workout.day))", note: "Tap to change")
+            SectionHeader(title: "Logged \(AppEnvironment.caption(workout.day))", note: "Tap to Change")
             HairlineStack {
                 ForEach(rows) { row in
                     Button {
@@ -115,9 +128,9 @@ struct SessionView: View {
         }
     }
 
-    /// "Today · 45 min", "Friday, Nov 27 · 45 min", "Done this week"
+    /// "Today · 45 min", "Friday, Nov 27 · 45 min", "Done This Week"
     private func caption(_ session: SessionPreview, today: String) -> String {
-        if session.done { return "Done this week" }
+        if session.done { return "Done This Week" }
         let day = session.day == today ? "Today" : AppEnvironment.caption(session.day)
         return "\(day) · \(session.minutes) min"
     }

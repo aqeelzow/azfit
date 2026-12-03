@@ -3,12 +3,35 @@ import AZStore
 import Foundation
 import ImageIO
 import Network
+import Synchronization
 import Testing
 import UniformTypeIdentifiers
 
 @testable import AZSync
 
 @Suite struct PairingCodeTests {
+    /// An older phone sends no `workout`, and an older bridge reads a request that has one (D-041).
+    @Test func chatsWorkoutContextIsOptionalBothWays() throws {
+        struct OldChatRequest: Codable, Equatable {
+            var message: String
+            var history: [ChatMessage]
+        }
+        let workout = WorkoutContext(
+            session: "Push", exercise: "Barbell bench press", liftUnit: "lb", sets: 3, repMin: 6, repMax: 8, targetRir: 2,
+            plannedLoad: "100 lb", done: [.init(load: "100 lb", reps: 8, rir: 3), .init(load: "105 lb", reps: 7)], nextLoad: "105 lb",
+            coaching: "Stay at 105.", restLeftS: 80, upNext: ["Cable fly"])
+        let new = ChatRequest(message: "Should I go to failure?", workout: workout)
+        let data = try DivJSON.encode(new)
+        #expect(try DivJSON.decode(ChatRequest.self, from: data) == new)
+        #expect(try DivJSON.decode(OldChatRequest.self, from: data).message == new.message)
+        let old = try DivJSON.encode(OldChatRequest(message: "Why?", history: []))
+        #expect(try DivJSON.decode(ChatRequest.self, from: old) == ChatRequest(message: "Why?"))
+        #expect(!String(decoding: try DivJSON.encode(ChatRequest(message: "Why?")), as: UTF8.self).contains("workout"))
+        // And inside the whole message, as it goes over the wire.
+        let message = Message.request(Request(job: .chat(new)))
+        #expect(try DivJSON.decode(Message.self, from: try DivJSON.encode(message)) == message)
+    }
+
     @Test func roundTripsThroughText() throws {
         let code = PairingCode(bridgeID: UUID(), bridgeName: "Aqeel's MacBook", hosts: ["mac.tailnet.ts.net"])
         #expect(code.text.hasPrefix("azfit-pair:"))
@@ -30,6 +53,7 @@ import UniformTypeIdentifiers
         let messages: [Message] = [
             .hello(Hello(phoneName: "iPhone")),
             .status(BridgeStatus(bridgeName: "Mac", claude: .signedOut)),
+            .status(BridgeStatus(bridgeName: "Mac", claude: .ready, account: .chatGPT)),
             .request(Request(job: .chat(ChatRequest(message: "Why?", history: [ChatMessage(role: .div, text: "Hi")])))),
             .response(
                 Response(
@@ -77,6 +101,47 @@ import UniformTypeIdentifiers
                 MealEstimateReply(estimate: Self.estimate, totals: MealTotals(kcal: 1, proteinG: 0, carbsG: 0, fatG: 0, grams: 0))),
             pretty: false)
         #expect(estimated.contains(#""kind":"meal_estimated""#) && estimated.contains(#""meal_estimated":{"#))
+    }
+
+    /// The account is optional on the wire, so phones and bridges from before D-040 still understand each other.
+    @Test func statusWorksAcrossVersions() throws {
+        func decode(_ json: String) throws -> BridgeStatus {
+            guard case .status(let status) = try DivJSON.decode(Message.self, from: Data(json.utf8)) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            return status
+        }
+        let old = try decode(#"{"type":"status","wire_version":1,"bridge_name":"Mac","claude":"ready"}"#)
+        #expect(old == BridgeStatus(bridgeName: "Mac", claude: .ready, customFoods: false))
+        let newer = try decode(#"{"type":"status","wire_version":1,"bridge_name":"Mac","claude":"ready","account":"gemini"}"#)
+        #expect(newer == old)
+
+        // The status type phones had before the account existed.
+        struct OldStatus: Codable, Equatable {
+            var wireVersion: Int
+            var bridgeName: String
+            var claude: ClaudeStatus
+        }
+        let sent = try DivJSON.encode(Message.status(BridgeStatus(bridgeName: "Mac", claude: .signedOut, account: .claude)))
+        #expect(String(decoding: sent, as: UTF8.self).contains("account"))
+        #expect(try DivJSON.decode(OldStatus.self, from: sent) == OldStatus(wireVersion: 1, bridgeName: "Mac", claude: .signedOut))
+        #expect(try !DivJSON.string(BridgeStatus(bridgeName: "Mac", claude: .ready), pretty: false).contains("account"))
+    }
+
+    @Test func statusNamesTheAccountOrStaysNeutral() {
+        func status(_ claude: ClaudeStatus, _ account: DivAccount?) -> BridgeStatus {
+            BridgeStatus(bridgeName: "Mac", claude: claude, account: account)
+        }
+        #expect(status(.ready, .claude).detail == "Claude is signed in. Div is ready.")
+        #expect(status(.ready, .chatGPT).detail == "ChatGPT is signed in. Div is ready.")
+        #expect(status(.signedOut, .claude).shortProblem == "Claude signed out")
+        #expect(status(.notInstalled, .claude).detail == "Install Claude Code on your Mac, then sign in.")
+        #expect(status(.notInstalled, .chatGPT).detail == "Install Codex on your Mac, then sign in.")
+        #expect(status(.ready, nil).shortProblem == nil)
+        for claude in [ClaudeStatus.ready, .signedOut, .notInstalled, .unknown] {
+            let text = status(claude, nil).detail + (status(claude, nil).shortProblem ?? "")
+            #expect(!text.contains("Claude") && !text.contains("ChatGPT") && !text.contains("Codex"))
+        }
     }
 
     static let estimate = MealEstimate(
@@ -162,6 +227,64 @@ import UniformTypeIdentifiers
     }
 }
 
+@Suite struct RaceTests {
+    struct Boom: Error, Equatable { var n: Int }
+
+    @Test func theFirstSuccessWinsAndSlowAttemptsAreCancelled() async throws {
+        let cancelled = Mutex(false)
+        let attempts: [@Sendable () async throws -> Int] = [
+            {
+                do { try await Task.sleep(for: .seconds(30)) } catch { cancelled.withLock { $0 = true }; throw error }
+                return 1
+            },
+            { try await Task.sleep(for: .milliseconds(20)); return 2 },
+            { throw Boom(n: 3) },
+        ]
+        let clock = ContinuousClock()
+        let start = clock.now
+        let value = try await Race.firstSuccess(attempts)
+        #expect(value == 2)
+        #expect(cancelled.withLock { $0 })
+        #expect(clock.now - start < .seconds(5))
+    }
+
+    @Test func aFailureDoesNotEndTheRace() async throws {
+        let attempts: [@Sendable () async throws -> Int] = [
+            { throw Boom(n: 1) },
+            { try await Task.sleep(for: .milliseconds(50)); return 7 },
+        ]
+        #expect(try await Race.firstSuccess(attempts) == 7)
+    }
+
+    @Test func throwsTheLastErrorWhenEveryAttemptFails() async {
+        let attempts: [@Sendable () async throws -> Int] = [
+            { throw Boom(n: 1) },
+            { try await Task.sleep(for: .milliseconds(80)); throw Boom(n: 2) },
+        ]
+        await #expect(throws: Boom(n: 2)) { try await Race.firstSuccess(attempts) }
+    }
+
+    @Test func retriesStartQuickAndSettleAtTenSeconds() {
+        let delays = BridgeConnection.defaultRetryDelays
+        #expect(delays == [.milliseconds(500), .seconds(1), .seconds(2), .seconds(5), .seconds(10)])
+        #expect(delays.max() == .seconds(10))
+    }
+
+    @Test func connectsFastWithAnUnreachableAddressInThePairingCode() async throws {
+        var code = PairingCode(bridgeID: UUID(), bridgeName: "Mac", hosts: ["10.255.255.1", "127.0.0.1"])
+        let (listener, port) = try await ChannelTests().echoBridge(keys: [ChannelSecurity.Key(code)])
+        defer { listener.cancel() }
+        code.port = port
+        let link = BridgeLink(code: code, phoneName: "iPhone")
+        let clock = ContinuousClock()
+        let start = clock.now
+        let status = try await link.connect()
+        #expect(status.bridgeName == "Bridge for iPhone")
+        #expect(clock.now - start < .seconds(2))
+        link.close()
+    }
+}
+
 @MainActor @Suite(.serialized) struct BridgeConnectionTests {
     @Test func pairsConnectsAndForgets() async throws {
         let code = PairingCode(bridgeID: UUID(), bridgeName: "Mac", hosts: ["127.0.0.1"])
@@ -200,6 +323,80 @@ import UniformTypeIdentifiers
         #expect(connection.offlineReason != nil)
         await #expect(throws: BridgeLink.Failure.self) { try await connection.ask(.chat(ChatRequest(message: "hi"))) }
         connection.stop()
+    }
+}
+
+@Suite(.serialized) struct CancelTests {
+    /// A bridge that says hello, never answers requests, and reports each message it gets after the hello.
+    func silentBridge(keys: [ChannelSecurity.Key]) async throws -> (NWListener, UInt16, AsyncStream<Message>) {
+        let listener = try NWListener(using: ChannelSecurity.parameters(keys: keys), on: .any)
+        let (ports, port) = AsyncStream<UInt16>.makeStream()
+        let (received, sink) = AsyncStream<Message>.makeStream()
+        listener.stateUpdateHandler = { state in
+            if case .ready = state, let value = listener.port?.rawValue { port.yield(value) }
+        }
+        listener.newConnectionHandler = { connection in
+            let channel = Channel(connection)
+            Task {
+                do {
+                    try await channel.start()
+                    for try await message in channel.messages {
+                        if case .hello = message {
+                            try await channel.send(.status(BridgeStatus(bridgeName: "Mac", claude: .ready)))
+                        } else {
+                            sink.yield(message)
+                        }
+                    }
+                } catch {}
+            }
+        }
+        listener.start(queue: .global())
+        var iterator = ports.makeAsyncIterator()
+        return (listener, try #require(await iterator.next()), received)
+    }
+
+    @Test func cancelWireMessageRoundTripsAndOldPeersSkipIt() throws {
+        let id = UUID()
+        let message = Message.cancel(id)
+        #expect(try DivJSON.decode(Message.self, from: DivJSON.encode(message)) == message)
+        #expect(try DivJSON.string(message, pretty: false).contains(#""type":"cancel""#))
+        // A bridge from before cancel can't decode it, and `Channel` skips what it can't decode.
+        struct OldKind: Codable { enum Kind: String, Codable { case hello, status, request, response }
+            var type: Kind }
+        #expect(throws: (any Error).self) { try DivJSON.decode(OldKind.self, from: DivJSON.encode(message)) }
+    }
+
+    @Test func cancellingTheTaskStopsTheWaitAndTellsTheBridge() async throws {
+        var code = PairingCode(bridgeID: UUID(), bridgeName: "Mac", hosts: ["127.0.0.1"])
+        let (listener, port, received) = try await silentBridge(keys: [ChannelSecurity.Key(code)])
+        defer { listener.cancel() }
+        code.port = port
+        let link = BridgeLink(code: code, phoneName: "iPhone")
+        _ = try await link.connect()
+        defer { link.close() }
+
+        let request = Request(job: .chat(ChatRequest(message: "hi")))
+        let asking = Task { try await link.ask(request) }
+        var messages = received.makeAsyncIterator()
+        #expect(await messages.next() == .request(request))
+        asking.cancel()
+        await #expect(throws: CancellationError.self) { try await asking.value }
+        #expect(await messages.next() == .cancel(request.id))
+    }
+
+    @Test func aTaskCancelledBeforeAskingNeverHangs() async throws {
+        var code = PairingCode(bridgeID: UUID(), bridgeName: "Mac", hosts: ["127.0.0.1"])
+        let (listener, port, _) = try await silentBridge(keys: [ChannelSecurity.Key(code)])
+        defer { listener.cancel() }
+        code.port = port
+        let link = BridgeLink(code: code, phoneName: "iPhone")
+        _ = try await link.connect()
+        defer { link.close() }
+        let asking = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await link.ask(Request(job: .chat(ChatRequest(message: "hi"))))
+        }
+        await #expect(throws: CancellationError.self) { try await asking.value }
     }
 }
 
@@ -301,4 +498,16 @@ import UniformTypeIdentifiers
     @Test func anUnknownBarcodeIsNil() {
         #expect(FoodDatabase.food(fromProduct: Data(#"{"status":0,"status_verbose":"product not found"}"#.utf8)) == nil)
     }
+}
+
+@Test func attemptThatNeverAnswersTimesOut() async {
+    struct Late: Error {}
+    let start = ContinuousClock.now
+    await #expect(throws: Late.self) {
+        try await Race.within(.milliseconds(100), orThrow: Late()) { () async throws -> Int in
+            try await Task.sleep(for: .seconds(30))
+            return 1
+        }
+    }
+    #expect(ContinuousClock.now - start < .seconds(2))
 }

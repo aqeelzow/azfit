@@ -1,0 +1,44 @@
+{
+  "name": "mid-workout-pain",
+  "description": "Pain between sets: stop the exercise, and swap it for something easier on the shoulder.",
+  "data": "data.json",
+  "request": {
+    "message": "My shoulder hurts",
+    "history": [],
+    "workout": {
+      "session": "Push",
+      "exercise": "Overhead press",
+      "lift_unit": "kg",
+      "sets": 3,
+      "rep_min": 6,
+      "rep_max": 8,
+      "target_rir": 2,
+      "planned_load": "50 kg",
+      "done": [
+        {
+          "load": "50 kg",
+          "reps": 4
+        }
+      ],
+      "coaching": "4 reps, under 6. Any pain, or just tired?",
+      "question": "4 reps, under 6. Any pain, or just tired?",
+      "rest_left_s": 120,
+      "up_next": [
+        "Cable fly"
+      ]
+    }
+  },
+  "expected": {
+    "change_types": [
+      "swap_exercise"
+    ],
+    "forbidden_change_types": [
+      "set_calorie_target"
+    ],
+    "change_fields": {
+      "swap_exercise": {
+        "weeks": 2
+      }
+    }
+  }
+}

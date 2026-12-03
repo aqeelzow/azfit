@@ -195,18 +195,19 @@ extension AZStore {
         let divTargets = try writer.read { db in
             try NutritionTarget.filter(Column("source") == NutritionTarget.Source.div.rawValue).fetchAll(db)
         }
-        let trend = WeightTrend.trend(weighIns.map(\.kg))
-        func trendKg(onOrBefore day: String) -> Double? {
-            weighIns.lastIndex { $0.day <= day }.map { trend[$0] }
-        }
+        let trend = WeightTrend.series(weighIns.map { (day: $0.day, kg: $0.kg) })
+        func trendPoint(onOrBefore day: String) -> WeightTrend.Point? { trend.last { $0.day <= day } }
         let thisMonday = Self.monday(of: today)
         return (0..<weeks).reversed().map { back in
             let monday = Day.adding(-7 * back, to: thisMonday)
             let end = min(Day.adding(6, to: monday), today)
             let weighed = weighIns.contains { $0.day >= monday && $0.day <= end }
             let kg: Double? =
-                if weighed, let now = trendKg(onOrBefore: end), let before = trendKg(onOrBefore: Day.adding(-1, to: monday)) {
-                    ((now - before) * 100).rounded() / 100
+                // No bar when the trend before the week is from before a restart gap: that is not a change.
+                if weighed, let now = trendPoint(onOrBefore: end), let before = trendPoint(onOrBefore: Day.adding(-1, to: monday)),
+                    now.segment == before.segment
+                {
+                    ((now.trendKg - before.trendKg) * 100).rounded() / 100
                 } else { nil }
             let changed = divTargets.contains { $0.startDay >= monday && $0.startDay <= end }
             return WeekChange(weekStart: monday, kg: kg, divChangedTarget: changed)
@@ -241,6 +242,7 @@ extension AZStore {
 
     /// Lifts done in the last `days` days, the most often done first: each day's best e1RM.
     public func liftTrends(today: String, days: Int? = 90, limit: Int = 4, library: Library = .standard) throws -> [LiftTrend] {
+        let library = try withCustomExercises(library)
         let since = days.map { Day.adding(-$0, to: today) } ?? ""
         let (workouts, sets) = try writer.read { db in
             let workouts = try Workout.filter(Column("day") >= since && Column("day") <= today && Column("skipped") == false)
@@ -293,8 +295,22 @@ extension AZStore {
         }
     }
 
+    /// The person took an exercise out of one planned session. Logged sets stay; the rest of the session closes the gap.
+    public func removePlannedExercise(sessionID: UUID, exerciseID: String) throws {
+        try writer.write { db in
+            let session = sessionID.uuidString.lowercased()
+            try PlannedExercise.filter(Column("session_id") == session && Column("exercise_id") == exerciseID).deleteAll(db)
+            let rest = try PlannedExercise.filter(Column("session_id") == session).order(Column("position")).fetchAll(db)
+            for (index, var row) in rest.enumerated() where row.position != index {
+                row.position = index
+                try row.update(db)
+            }
+        }
+    }
+
     /// The Div change that swapped `exerciseID` into the plan and still stands, for its reason and its Undo.
     public func divSwap(into exerciseID: String, library: Library = .standard) throws -> DivChange? {
+        let library = try withCustomExercises(library)
         let changes = try writer.read { db in try DivChange.order(Column("created_at").desc).fetchAll(db) }
         return changes.first { change in
             guard change.status == .applied || change.status == .approved,

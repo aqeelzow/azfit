@@ -39,10 +39,26 @@ final class HealthWeights {
             try await health.requestAuthorization(toShare: [], read: [Self.bodyMass])
             isConnected = true
             defaults.set(true, forKey: Self.key)
+            // A sync already running (the app just opened) would make this one do nothing: let it finish first.
+            while isSyncing { try? await Task.sleep(for: .milliseconds(100)) }
             await sync(into: store, allHistory: true)
         } catch {
             problem = "Couldn't connect to Apple Health: \(error.localizedDescription)"
         }
+    }
+
+    /// Onboarding: asks Health for weight and reads only the latest reading. Connects nothing and writes nothing, so
+    /// leaving onboarding leaves no trace; finishing it calls `connect(into:)`. Nil when Health has no weight, or
+    /// reading wasn't allowed (Health doesn't say which).
+    func latestWeight() async throws -> WeighIn? {
+        try await health.requestAuthorization(toShare: [], read: [Self.bodyMass])
+        let query = HKSampleQueryDescriptor(
+            predicates: [.quantitySample(type: Self.bodyMass)], sortDescriptors: [SortDescriptor(\.startDate, order: .reverse)],
+            limit: 1)
+        guard let sample = try await query.result(for: health).first else { return nil }
+        let kg = sample.quantity.doubleValue(for: .gramUnit(with: .kilo))
+        guard UnitSystem.plausibleBodyWeightKg.contains(kg) else { return nil }
+        return WeighIn(id: sample.uuid, day: Day.string(sample.startDate), at: sample.startDate, kg: kg, source: .health)
     }
 
     func disconnect() {

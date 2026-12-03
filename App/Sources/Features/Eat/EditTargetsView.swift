@@ -29,7 +29,7 @@ struct EditTargetsView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            TopBar(title: "Change targets") {
+            TopBar(title: "Change Targets") {
                 BackButton()
             } trailing: {
                 Color.clear.frame(width: 44, height: 44)
@@ -46,7 +46,7 @@ struct EditTargetsView: View {
                     micronutrientRow
 
                     VStack(alignment: .leading, spacing: 7) {
-                        SectionLabel(text: "Why the change? (optional)")
+                        SectionLabel(text: "Why the Change? (Optional)")
                         TextField(
                             "", text: $reason,
                             prompt: Text("Cutting for a wedding, more training, feeling flat").foregroundStyle(AZColor.faint),
@@ -78,7 +78,7 @@ struct EditTargetsView: View {
             .scrollDismissesKeyboard(.interactively)
         }
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton(title: "Save targets") { save() }
+            PrimaryButton(title: "Save Targets") { save() }
                 .padding(.horizontal, AZSpacing.gutter)
                 .padding(.bottom, 8)
                 .background(AZColor.background)
@@ -166,7 +166,7 @@ struct EditTargetsView: View {
         } label: {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Micronutrient goals").font(.az(15.5, .bold))
+                    Text("Micronutrient Goals").font(.az(15.5, .bold))
                     Text(changed == 0 ? "All at the daily values" : "\(changed) changed from the daily values")
                         .font(.az(13)).foregroundStyle(AZColor.muted)
                 }

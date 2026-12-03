@@ -59,6 +59,20 @@ import Testing
         #expect(r.checked.map(\.verdict) == [.propose])  // swaps ask first (D-012)
     }
 
+    @Test func chatPassesOnTheWorkoutInProgressOnlyWhenThereIsOne() async throws {
+        let claude = FakeClaude(answer: #"{"reply":"Leave one.","changes":[],"remember":[]}"#)
+        let div = Div(files: divFiles, claude: claude, toolServer: ["/usr/local/bin/div", "tools"])
+        let workout = WorkoutContext(
+            session: "Push", exercise: "Overhead press", liftUnit: "lb", sets: 3, repMin: 6, repMax: 8, targetRir: 2,
+            done: [.init(load: "100 lb", reps: 8)], coaching: "Stay at 100.")
+        _ = try await div.chat(ChatRequest(message: "Should I go to failure?", workout: workout), data: try chatData())
+        let prompt = try #require(claude.lastCall).userPrompt
+        #expect(prompt.contains("middle of a workout") && prompt.contains("\"exercise\" : \"Overhead press\""))
+        #expect(prompt.contains("100 lb") && !prompt.contains("\"rir\"") && prompt.hasSuffix("Should I go to failure?"))
+        _ = try await div.chat(ChatRequest(message: "Hi"), data: try chatData())
+        #expect(try #require(claude.lastCall).userPrompt.contains("workout:") == false)
+    }
+
     @Test func revisingAMealSendsThePreviousEstimateAndNoPhoto() async throws {
         let answer = """
             {"meal_name":"Bowl","items":[{"name":"Rice","portion":"1 cup","grams":200,"kcal":260,"protein_g":5,"carbs_g":57,"fat_g":0.6},

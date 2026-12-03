@@ -1,3 +1,4 @@
+import AZMath
 import AZModel
 import AZStore
 import AZSync
@@ -27,6 +28,8 @@ final class AppEnvironment {
     private(set) var profile: Profile?
     /// Bumped after every write, so screens reading the store refresh.
     private(set) var revision = 0
+    /// Where logging out stands, for the logout screen.
+    private(set) var logOut: LogOutState = .idle
     /// Workouts Div is reviewing right now.
     private(set) var reviewing: Set<UUID> = []
     /// Why the last review couldn't run, for the screen.
@@ -45,6 +48,8 @@ final class AppEnvironment {
         // Asked the first time Div is messaged, when the reason is obvious.
         chat.onSend = { Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) } }
         chat.onReply = { [weak self] reply in self?.notifyIfAway(title: "Div", body: reply) }
+        // A Live Activity button pressed while the app wasn't running picks the workout up first (D-043).
+        live.restore = { [weak self] in self?.restoreLiveWorkout() }
     }
 
     // MARK: Leaving the app
@@ -57,6 +62,7 @@ final class AppEnvironment {
         bridge.connect()
         syncHealth()
         restoreLiveWorkout()
+        WidgetSync.update(self)
     }
 
     /// Picks up a workout still open from today or yesterday (the app was closed mid-workout), so its bar and Live
@@ -66,10 +72,9 @@ final class AppEnvironment {
         guard let open = try? store.openWorkout(today: today) else { return }
         let plan = (try? store.weekSessions(today: today))?.first { $0.session.id == open.plannedSessionID }
         let sets = (try? store.sets(in: open.id)) ?? []
-        let next = plan?.lines.first { line in sets.filter { $0.exerciseID == line.exerciseID }.count < line.sets }
+        let lines = plan?.lines(with: sets)
         live.begin(workout: open, sessionID: plan?.session.id, sessionName: plan?.session.name ?? open.name)
-        live.progress(
-            exercise: next?.name ?? "", setsDone: sets.count, setsTotal: plan?.lines.reduce(0) { $0 + $1.sets } ?? 0)
+        live.progress(lines: lines ?? [], logged: sets)
     }
 
     /// Finishes the workout in progress (what was logged is kept) and stops its timers.
@@ -82,19 +87,21 @@ final class AppEnvironment {
         live.end()
     }
 
-    /// Leaving the app closes the connection, unless Div is mid-answer: then iOS is asked for more time (about half a
-    /// minute) to receive it, with a notification when it lands. A slower answer waits on the Mac and is collected
+    /// Leaving the app keeps the connection for about 30 seconds (a quick switch back finds it still up), then closes
+    /// it. If Div is mid-answer it stays until the answer lands: iOS is asked for more time (about half a minute), with a notification when it lands. A slower answer waits on the Mac and is collected
     /// when the app is opened again.
     func enteredBackground() {
-        guard bridge.isAnswering else { return bridge.stop() }
+        WidgetSync.update(self)
         endBackgroundTime()
+        let wasAnswering = bridge.isAnswering
         backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Div is answering") { [weak self] in
             self?.ranOutOfBackgroundTime()
         }
         backgroundWait = Task { [weak self] in
+            if !wasAnswering { try? await Task.sleep(for: .seconds(30)) }
             while self?.bridge.isAnswering == true, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(500)) }
             // A moment for Div's changes to sync back.
-            try? await Task.sleep(for: .seconds(2))
+            if wasAnswering { try? await Task.sleep(for: .seconds(2)) }
             guard !Task.isCancelled else { return }
             self?.bridge.stop()
             self?.endBackgroundTime()
@@ -129,6 +136,7 @@ final class AppEnvironment {
     func changed() {
         profile = try? store.profile()
         revision += 1
+        WidgetSync.update(self)
         Task { try? await bridge.sync() }
     }
 
@@ -145,6 +153,126 @@ final class AppEnvironment {
             await health.connect(into: store)
             changed()
         }
+    }
+
+    // MARK: Logging out
+
+    /// Where logging out stands. `prepareLogOut` backs up to the Mac; `finishLogOut` clears this phone.
+    enum LogOutState: Equatable {
+        case idle
+        case backingUp
+        /// Backed up, and the Mac holds everything that was here.
+        case ready(LogOutSummary)
+        /// The backup isn't complete. Nothing is cleared unless the person explicitly discards what isn't on the Mac.
+        case failed(LogOutSummary)
+        case wiping
+    }
+
+    struct LogOutSummary: Equatable {
+        /// The newest local sequence the backup covered. Anything written after it makes the backup stale.
+        var newestSeq: Int64
+        /// Changes that haven't reached the Mac, plus custom foods it was skipped over.
+        var unsent: Int
+        var customFoods: Int
+        var bodyScans: Int
+        /// Why the backup isn't complete, for the screen. Nil when it is.
+        var problem: String?
+    }
+
+    enum LogOutError: Error, CustomStringConvertible {
+        case notBackedUp
+        case backupIncomplete(String)
+        case refused(String)
+
+        var description: String {
+            switch self {
+            case .notBackedUp: "Back up to your Mac before logging out."
+            case .backupIncomplete(let reason), .refused(let reason): reason
+            }
+        }
+    }
+
+    /// Settings that belong to whoever is using this phone, cleared on logout so the next person starts clean.
+    private static let personalDefaults = ["scanIntroSeen", "scanVoice", FoodScanView.plateDiameterKey]
+
+    /// Phase one: backs up everything to the paired Mac and checks that the Mac holds it. Sending drains what's pending;
+    /// the backup is only complete when this phone's persisted acknowledgement reaches its newest sequence. Clears nothing.
+    func prepareLogOut() async {
+        guard logOut != .backingUp, logOut != .wiping else { return }
+        logOut = .backingUp
+        var problem: String?
+        do {
+            try await bridge.backupForLogout()
+        } catch {
+            problem = error.localizedDescription
+        }
+        let summary: LogOutSummary
+        do {
+            let status = try store.logOutStatus(for: BridgeConnection.bridgePeer)
+            if problem == nil, status.acknowledgedSeq < status.newestSeq || status.unsent > 0 {
+                problem = LogOutProblem.unsaved(status.unsent).description
+            }
+            summary = LogOutSummary(
+                newestSeq: status.newestSeq, unsent: status.unsent, customFoods: status.customFoods,
+                bodyScans: ScanStore.shared.scans.count, problem: problem)
+        } catch {
+            summary = LogOutSummary(newestSeq: 0, unsent: 0, customFoods: 0, bodyScans: 0, problem: "\(error)")
+        }
+        logOut = summary.problem == nil ? .ready(summary) : .failed(summary)
+    }
+
+    /// Phase two: clears this phone. Needs a complete backup, or `losingUnsaved` (the person chose to discard what isn't
+    /// on the Mac). The wipe rechecks, in its own transaction, that nothing was written after the backup. Nothing is
+    /// sent to the Mac: the Mac keeps its copy, and nothing is logged for sync. Scans and settings go only after the
+    /// database is cleared, and the pairing is forgotten last. A failure before that puts everything back.
+    func finishLogOut(losingUnsaved: Bool) async throws {
+        let summary: LogOutSummary
+        switch logOut {
+        case .ready(let ready): summary = ready
+        case .failed(let failed): summary = failed
+        case .idle, .backingUp, .wiping: throw LogOutError.notBackedUp
+        }
+        if let problem = summary.problem, !losingUnsaved { throw LogOutError.backupIncomplete(problem) }
+
+        logOut = .wiping
+        bridge.setSyncPaused(true)
+        bridge.stop()
+        live.end()
+        let staged: URL
+        do {
+            staged = try LogOutScans.stage()
+        } catch {
+            resumeAfterFailedLogOut(summary)
+            throw LogOutError.refused("Couldn't set aside your body scans, so nothing was cleared: \(error.localizedDescription)")
+        }
+        do {
+            try store.wipeAccountData(
+                WipeCheck(newestSeq: summary.newestSeq, discardingUnsaved: losingUnsaved, peer: BridgeConnection.bridgePeer))
+        } catch {
+            // Nothing was cleared. Put the scans back; if that fails they stay in the set-aside folder, still on this phone.
+            try? LogOutScans.restore(staged)
+            ScanStore.shared.load()
+            resumeAfterFailedLogOut(nil)
+            throw LogOutError.refused((error as? LogOutProblem)?.description ?? error.localizedDescription)
+        }
+        // The database is cleared. What's left is removed in turn, and a leftover folder is harmless.
+        try? LogOutScans.discard(staged)
+        ScanStore.shared.load()
+        for key in Self.personalDefaults { UserDefaults.standard.removeObject(forKey: key) }
+        chat.clear()
+        health.disconnect()
+        bridge.forget()
+        bridge.setSyncPaused(false)
+        profile = nil
+        revision += 1
+        logOut = .idle
+    }
+
+    /// Lets the connection and the screens carry on after a logout that cleared nothing.
+    private func resumeAfterFailedLogOut(_ summary: LogOutSummary?) {
+        bridge.setSyncPaused(false)
+        bridge.connect()
+        logOut = summary.map { .failed($0) } ?? .idle
     }
 
     /// Asks Div to review finished workouts from the last two days that don't have a note yet. Runs after Finish and
@@ -176,14 +304,29 @@ final class AppEnvironment {
         }
     }
 
-    /// Saves who they are, their targets and a template plan (D-028).
-    func finishOnboarding(_ profile: Profile, weightKg: Double?, weekdays: Set<Int>) {
+    /// Saves who they are, their targets and a template plan (D-028). When Apple Health was asked for weight during
+    /// onboarding, connects it and reads its history; a weight left as Health gave it comes in with that history instead
+    /// of being saved twice, and is saved after all if Health doesn't bring it.
+    func finishOnboarding(
+        _ profile: Profile, weightKg: Double?, weekdays: Set<Int>, connectsHealth: Bool = false, healthWeighIn: WeighIn? = nil
+    ) {
+        let today = Day.string(.now)
+        let fromHealth = connectsHealth ? healthWeighIn : nil
+        let weighIn = weightKg.map { OnboardingWeighIn.plan(weightKg: $0, health: fromHealth, units: profile.units) }
         do {
-            try store.start(profile, weightKg: weightKg, today: Day.string(.now), weekdays: weekdays)
+            try store.start(profile, weightKg: weightKg, today: today, weekdays: weekdays, savesWeighIn: weighIn?.savesAtStart ?? true)
         } catch {
             assertionFailure("Couldn't save onboarding: \(error)")
         }
         changed()
+        guard connectsHealth else { return }
+        Task {
+            await health.connect(into: store)
+            if let weightKg, let weighIn, weighIn.savesAfterImport(stored: (try? store.all(WeighIn.self)) ?? []) {
+                _ = try? store.logWeighIn(kg: weightKg, day: today)
+            }
+            changed()
+        }
     }
 
     static func live() -> AppEnvironment {

@@ -65,7 +65,8 @@ public final class AZStore: Sendable {
                 sessions: try PlannedSession.fetchAll(db), plannedExercises: try PlannedExercise.fetchAll(db),
                 weighIns: try WeighIn.fetchAll(db), measurements: try BodyMeasurement.fetchAll(db), meals: try Meal.fetchAll(db),
                 foodDays: try FoodDay.fetchAll(db), workouts: try Workout.fetchAll(db), sets: try LoggedSet.fetchAll(db),
-                changes: try DivChange.fetchAll(db))
+                changes: try DivChange.fetchAll(db),
+                customExercises: try CustomExercise.order(Column("created_at")).fetchAll(db))
         }
     }
 
@@ -124,15 +125,17 @@ public final class AZStore: Sendable {
     }
 
     /// Onboarding: saves the person, their starting targets and a plan from the template for their training days
-    /// (D-028), on the weekdays they picked when given. `weightKg` gives the first weigh-in when the person entered it.
+    /// (D-028), on the weekdays they picked when given. `weightKg` gives the first weigh-in when the person entered it,
+    /// unless `savesWeighIn` is false (it came from Apple Health, whose history brings it in); the target uses it either way.
     public func start(
-        _ profile: Profile, weightKg: Double?, today: String, weekdays: Set<Int>? = nil, library: Library = .standard
+        _ profile: Profile, weightKg: Double?, today: String, weekdays: Set<Int>? = nil, savesWeighIn: Bool = true,
+        library: Library = .standard
     ) throws {
         let template = PlanTemplate.forDays(profile.trainingDays, on: weekdays)
         try writer.write { db in
             try profile.save(db)
             if let weightKg {
-                try WeighIn(day: today, kg: weightKg).insert(db)
+                if savesWeighIn { try WeighIn(day: today, kg: weightKg).insert(db) }
                 if let heightCm = profile.heightCm, let age = profile.age(on: today) {
                     let kcal = Targets.startingCalories(
                         sex: profile.sex, weightKg: weightKg, heightCm: heightCm, age: age, goal: profile.goal,

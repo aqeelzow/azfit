@@ -6,12 +6,14 @@ import Foundation
 public enum Message: Sendable, Equatable {
     /// Phone to bridge, first thing after connecting.
     case hello(Hello)
-    /// Bridge to phone: after hello, and whenever something the phone shows changes (Claude signed out).
+    /// Bridge to phone: after hello, and whenever something the phone shows changes (signed out, another account).
     case status(BridgeStatus)
     /// Phone to bridge: run a Div job.
     case request(Request)
     /// Bridge to phone: the answer to a request, matched by `id`.
     case response(Response)
+    /// Phone to bridge: stop the request with this ID. A bridge from before this skips it and finishes the job anyway.
+    case cancel(UUID)
 }
 
 public struct Hello: Codable, Sendable, Equatable {
@@ -30,16 +32,80 @@ public struct Hello: Codable, Sendable, Equatable {
 public struct BridgeStatus: Codable, Sendable, Equatable {
     public var wireVersion: Int
     public var bridgeName: String
+    /// Whether Div can run on `account`. Named for Claude on the wire, whichever account it is.
     public var claude: ClaudeStatus
+    /// The account Div runs on (D-040). Nil from a bridge older than the choice, or one newer than this app knows.
+    public var account: DivAccount?
+    /// Whether this bridge takes custom foods in sync. Missing from a bridge older than that, which reads as false: the
+    /// phone keeps those foods and sends them once a bridge says it can take them.
+    public var customFoods: Bool
 
-    public init(bridgeName: String, claude: ClaudeStatus, wireVersion: Int = WireVersion.current) {
+    public init(
+        bridgeName: String, claude: ClaudeStatus, account: DivAccount? = nil, customFoods: Bool = true,
+        wireVersion: Int = WireVersion.current
+    ) {
         self.wireVersion = wireVersion
         self.bridgeName = bridgeName
         self.claude = claude
+        self.account = account
+        self.customFoods = customFoods
+    }
+
+    private enum CodingKeys: String, CodingKey { case wireVersion, bridgeName, claude, account, customFoods }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        wireVersion = try c.decode(Int.self, forKey: .wireVersion)
+        bridgeName = try c.decode(String.self, forKey: .bridgeName)
+        claude = try c.decode(ClaudeStatus.self, forKey: .claude)
+        account = try c.decodeIfPresent(String.self, forKey: .account).flatMap(DivAccount.init(rawValue:))
+        customFoods = try c.decodeIfPresent(Bool.self, forKey: .customFoods) ?? false
+    }
+
+    /// One sentence for the phone's connection card. Names the account when the bridge said which one it is.
+    public var detail: String {
+        switch claude {
+        case .ready: account.map { "\($0.name) is signed in. Div is ready." } ?? "Div is ready."
+        case .signedOut: "\(account?.name ?? "Div") is signed out. Sign in from the AZfit Bridge menu."
+        case .notInstalled:
+            account.map { "Install \($0.toolName) on your Mac, then sign in." } ?? "Finish setting up Div from the AZfit Bridge menu."
+        case .unknown: "Checking \(account?.name ?? "Div") on your Mac."
+        }
+    }
+
+    /// A few words for the chat header when Div can't answer.
+    public var shortProblem: String? {
+        switch claude {
+        case .ready: nil
+        case .signedOut: "\(account?.name ?? "Div") signed out"
+        case .notInstalled: "\(account?.toolName ?? "Div") not installed"
+        case .unknown: "Checking \(account?.name ?? "Div")…"
+        }
     }
 }
 
-/// Whether the bridge can run Div: the `claude` command is installed and signed in.
+/// The kind of account Div runs on, chosen in the bridge's menu (D-040).
+public enum DivAccount: String, Codable, Sendable, Equatable, CaseIterable {
+    case chatGPT = "chatgpt"
+    case claude
+
+    public var name: String {
+        switch self {
+        case .chatGPT: "ChatGPT"
+        case .claude: "Claude"
+        }
+    }
+
+    /// The command line tool that runs Div on it.
+    public var toolName: String {
+        switch self {
+        case .chatGPT: "Codex"
+        case .claude: "Claude Code"
+        }
+    }
+}
+
+/// Whether the bridge can run Div: the chosen account's command line tool is installed and signed in.
 public enum ClaudeStatus: String, Codable, Sendable, Equatable {
     case ready
     case signedOut = "signed_out"
@@ -84,13 +150,15 @@ public enum Job: Sendable, Equatable {
     case people
     /// Everything the bridge holds for the request's person, to restore them on this phone.
     case restore
+    /// Backup the phone's complete local database to the bridge before logout.
+    case logoutBackup(SyncBatch)
 
     /// A job Div works on: it takes a while and must not run twice. If the connection drops first, the phone asks
     /// again with the same request ID and the bridge hands over the one answer.
     public var asksDiv: Bool {
         switch self {
         case .chat, .sessionReview, .estimateMeal, .reviseMeal: true
-        case .sync, .people, .restore: false
+        case .sync, .people, .restore, .logoutBackup: false
         }
     }
 }
@@ -204,6 +272,7 @@ public enum Outcome: Sendable, Equatable {
     case mealEstimated(MealEstimateReply)
     case people([PersonSummary])
     case restored(RestoreReply)
+    case backupConfirmed(Int)
     /// The job couldn't run: Claude is signed out, timed out, or answered something invalid.
     case failed(String)
 }
@@ -246,8 +315,10 @@ private enum TypeKey: String, CodingKey {
 
 extension Message: Codable {
     private enum Kind: String, Codable {
-        case hello, status, request, response
+        case hello, status, request, response, cancel
     }
+
+    private struct Cancel: Codable { var id: UUID }
 
     public init(from decoder: any Decoder) throws {
         switch try decoder.container(keyedBy: TypeKey.self).decode(Kind.self, forKey: .type) {
@@ -255,6 +326,7 @@ extension Message: Codable {
         case .status: self = .status(try BridgeStatus(from: decoder))
         case .request: self = .request(try Request(from: decoder))
         case .response: self = .response(try Response(from: decoder))
+        case .cancel: self = .cancel(try Cancel(from: decoder).id)
         }
     }
 
@@ -273,6 +345,9 @@ extension Message: Codable {
         case .response(let value):
             try container.encode(Kind.response, forKey: .type)
             try value.encode(to: encoder)
+        case .cancel(let id):
+            try container.encode(Kind.cancel, forKey: .type)
+            try Cancel(id: id).encode(to: encoder)
         }
     }
 }
@@ -280,7 +355,7 @@ extension Message: Codable {
 extension Job: Codable {
     private enum Keys: String, CodingKey {
         // Swift names: the wire coder (DivJSON) makes them snake_case, and a snake_case raw value wouldn't read back.
-        case kind, chat, sync, sessionReview, estimateMeal, reviseMeal
+        case kind, chat, sync, sessionReview, estimateMeal, reviseMeal, batch
     }
 
     public init(from decoder: any Decoder) throws {
@@ -293,6 +368,7 @@ extension Job: Codable {
         case "revise_meal": self = .reviseMeal(try container.decode(MealRevisionRequest.self, forKey: .reviseMeal))
         case "people": self = .people
         case "restore": self = .restore
+        case "logout_backup": self = .logoutBackup(try container.decode(SyncBatch.self, forKey: .batch))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown job \(other)")
         }
@@ -318,13 +394,16 @@ extension Job: Codable {
             try container.encode(request, forKey: .reviseMeal)
         case .people: try container.encode("people", forKey: .kind)
         case .restore: try container.encode("restore", forKey: .kind)
+        case .logoutBackup(let batch):
+            try container.encode("logout_backup", forKey: .kind)
+            try container.encode(batch, forKey: .batch)
         }
     }
 }
 
 extension Outcome: Codable {
     private enum Keys: String, CodingKey {
-        case kind, chat, synced, error, sessionReviewed, mealEstimated, people, restored
+        case kind, chat, synced, error, sessionReviewed, mealEstimated, people, restored, backupConfirmed
     }
 
     public init(from decoder: any Decoder) throws {
@@ -336,6 +415,7 @@ extension Outcome: Codable {
         case "meal_estimated": self = .mealEstimated(try container.decode(MealEstimateReply.self, forKey: .mealEstimated))
         case "people": self = .people(try container.decode([PersonSummary].self, forKey: .people))
         case "restored": self = .restored(try container.decode(RestoreReply.self, forKey: .restored))
+        case "backup_confirmed": self = .backupConfirmed(try container.decode(Int.self, forKey: .backupConfirmed))
         case "failed": self = .failed(try container.decode(String.self, forKey: .error))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "unknown outcome \(other)")
@@ -354,6 +434,9 @@ extension Outcome: Codable {
         case .restored(let reply):
             try container.encode("restored", forKey: .kind)
             try container.encode(reply, forKey: .restored)
+        case .backupConfirmed(let rows):
+            try container.encode("backup_confirmed", forKey: .kind)
+            try container.encode(rows, forKey: .backupConfirmed)
         case .synced(let pull):
             try container.encode("synced", forKey: .kind)
             try container.encode(pull, forKey: .synced)

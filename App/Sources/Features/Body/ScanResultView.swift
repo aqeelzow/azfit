@@ -21,7 +21,7 @@ struct ScanResultView: View {
         let readings = (try? environment.store.latestMeasurements()) ?? []
         let latestDay = readings.map(\.latest.day).max()
         VStack(spacing: 0) {
-            TopBar(title: "Measurements", subtitle: latestDay.map { "Last measured \(AppEnvironment.caption($0))" }) {
+            TopBar(title: "Measurements", subtitle: latestDay.map { "Last Measured \(AppEnvironment.caption($0))" }) {
                 BackButton()
             } trailing: {
                 Color.clear.frame(width: 44, height: 44)
@@ -63,7 +63,7 @@ struct ScanResultView: View {
                         .disabled(entries == nil)
                         .opacity(entries == nil ? 0.4 : 1)
                 } else {
-                    PrimaryButton(title: "Add measurements") { setAdding(true) }
+                    PrimaryButton(title: "Add Measurements") { setAdding(true) }
                 }
             }
             .padding(.horizontal, AZSpacing.gutter)
@@ -175,7 +175,7 @@ struct ScanResultView: View {
     private func form(_ readings: [MeasurementReading]) -> some View {
         let unit = environment.units.tape.rawValue
         return VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Today's tape", note: unit)
+            SectionHeader(title: "Today's Tape", note: unit)
             HairlineStack {
                 ForEach(Self.tapeSites, id: \.site) { entry in
                     HStack {

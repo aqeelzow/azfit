@@ -125,6 +125,45 @@ func person(days: Int = 4) -> Profile {
         try AZStore(url: url).start(person(), weightKg: nil, today: "2026-11-25")
         #expect(try AZStore(url: url).plan().count == 4)
     }
+
+    @Test func logoutBackupIncludesLocalCustomFoodsAndWipeClearsTheAccount() throws {
+        let phone = try AZStore.inMemory()
+        try phone.start(person(), weightKg: 82, today: "2026-11-25")
+        let food = CustomFood(name: "Test bar", servingLabel: "1 bar", kcal: 200, proteinG: 20, carbsG: 22, fatG: 6)
+        try phone.saveCustomFood(food)
+        let bridge = try AZStore.inMemory()
+        let backup = try phone.snapshot()
+        #expect(backup.rows.contains { $0.table == "custom_food" && $0.id == food.id.uuidString.lowercased() })
+        try bridge.apply(backup, from: "phone")
+        #expect(try bridge.customFoods().map(\.name) == ["Test bar"])
+        let bridgeLogBefore = try bridge.lastSeq()
+        try phone.wipeAccountData(WipeCheck(newestSeq: try phone.lastSeq(), discardingUnsaved: true, peer: "bridge"))
+        #expect(try phone.profile() == nil)
+        #expect(try phone.customFoods().isEmpty)
+        // The wipe is never sent as deletions, and the Mac's copy is untouched.
+        #expect(try phone.changes(after: 0).rows.isEmpty)
+        #expect(try bridge.lastSeq() == bridgeLogBefore)
+        #expect(try bridge.customFoods().map(\.name) == ["Test bar"])
+        #expect(try bridge.profile() != nil)
+    }
+
+    @Test func accountRestoreReplacesLocalCustomFoodsWithTheSelectedAccount() throws {
+        let phone = try AZStore.inMemory()
+        let local = CustomFood(name: "Local food", servingLabel: "1", kcal: 10, proteinG: 1, carbsG: 1, fatG: 1)
+        try phone.saveCustomFood(local)
+        try phone.wipeAccountData(WipeCheck(newestSeq: try phone.lastSeq(), discardingUnsaved: true, peer: "bridge"))
+
+        let bridge = try AZStore.inMemory()
+        try bridge.start(person(), weightKg: nil, today: "2026-11-25")
+        let remote = CustomFood(name: "Remote food", servingLabel: "1", kcal: 20, proteinG: 2, carbsG: 2, fatG: 2)
+        try bridge.saveCustomFood(remote)
+        try phone.restore(bridge.snapshot(), phoneSeqOnBridge: 0, from: "bridge")
+
+        let restoredNames = try phone.customFoods().map(\.name)
+        #expect(restoredNames == ["Remote food"])
+        try phone.wipeAccountData(WipeCheck(newestSeq: try phone.lastSeq(), discardingUnsaved: true, peer: "bridge"))
+        #expect(try phone.customFoods().isEmpty)
+    }
 }
 
 /// The database keeps dates to the millisecond.

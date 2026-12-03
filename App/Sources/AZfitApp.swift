@@ -22,7 +22,20 @@ struct AZfitApp: App {
             .environment(landing)
             .tint(AZColor.accent)
             // A pairing code opened as a link (the Camera app scanned the bridge's QR code).
-            .onOpenURL { url in try? environment.bridge.pair(text: url.absoluteString) }
+            .onOpenURL { url in
+                // The workout Live Activity's X: ask before ending the workout (D-043).
+                if WorkoutLink.isEndWorkout(url) {
+                    environment.restoreLiveWorkout()
+                    environment.live.confirmingEnd = environment.live.isActive
+                    return
+                }
+                // Widget taps are handled by RootView, which owns the router.
+                if WidgetLink.isWidgetLink(url) { return }
+                try? environment.bridge.pair(text: url.absoluteString)
+            }
+            .endWorkoutConfirmation(
+                isPresented: Binding(get: { environment.live.confirmingEnd }, set: { environment.live.confirmingEnd = $0 })
+            ) { environment.endLiveWorkout() }
         }
         // Talk to the Mac while the app is open, and a little longer when Div is mid-answer. Away from the app, the
         // bridge finishes what it was asked and runs the Sunday review on its own.

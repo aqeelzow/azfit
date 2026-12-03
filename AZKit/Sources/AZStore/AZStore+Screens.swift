@@ -42,6 +42,8 @@ public struct SessionPreview: Sendable, Equatable {
         public var repMax: Int
         /// The exercise's name before Div swapped this one in.
         public var swappedFrom: String?
+        /// Its `Library` ID.
+        public var swappedFromID: String?
 
         /// "6-8", or "8" when the range is one number.
         public var reps: String { repMin == repMax ? "\(repMin)" : "\(repMin)-\(repMax)" }
@@ -133,8 +135,18 @@ public struct WeightSummary: Sendable, Equatable {
     public var trend: [Double]
     /// The day of each `trend` point.
     public var trendDays: [String]
+    /// The scale reading behind each `trend` point.
+    public var readingsKg: [Double]
+    /// The restart each `trend` point belongs to: the trend starts afresh after a long gap, so a change in the number
+    /// means a gap, not a step.
+    public var trendSegments: [Int]
 
-    public init(latestKg: Double? = nil, changeKg: Double? = nil, days: Int = 0, trend: [Double] = [], trendDays: [String] = []) {
+    public init(
+        latestKg: Double? = nil, changeKg: Double? = nil, days: Int = 0, trend: [Double] = [], trendDays: [String] = [],
+        readingsKg: [Double] = [], trendSegments: [Int] = []
+    ) {
+        self.readingsKg = readingsKg
+        self.trendSegments = trendSegments
         self.latestKg = latestKg
         self.changeKg = changeKg
         self.days = days
@@ -168,7 +180,7 @@ extension AZStore {
             )
             .fetchAll(db)
         }
-        let worked = Set(workouts.map(\.day))
+        let worked = Set(workouts.filter { $0.endedAt != nil }.map(\.day))
         let finished = Set(workouts.filter { $0.endedAt != nil }.compactMap(\.plannedSessionID))
         // Days before the plan existed can't be missed.
         let joined = try profile().map { Day.string($0.createdAt) } ?? monday
@@ -191,6 +203,7 @@ extension AZStore {
     /// Every planned session in the week `weekOf` is in (this week when nil), Monday to Sunday, on the day it falls
     /// and marked done once finished that week.
     public func weekSessions(today: String, weekOf: String? = nil, library: Library = .standard) throws -> [SessionPreview] {
+        let library = try withCustomExercises(library)
         let plan = try plan()
         let monday = Self.monday(of: weekOf ?? today)
         let finished = try writer.read { db in
@@ -208,7 +221,7 @@ extension AZStore {
                     id: row.id, loadKg: row.loadKg, exerciseID: row.exerciseID,
                     name: library.exercise(row.exerciseID)?.name ?? row.exerciseID, sets: row.sets,
                     repMin: row.repMin, repMax: row.repMax,
-                    swappedFrom: row.swappedFromID.map { library.exercise($0)?.name ?? $0 })
+                    swappedFrom: row.swappedFromID.map { library.exercise($0)?.name ?? $0 }, swappedFromID: row.swappedFromID)
             }
             return SessionPreview(
                 session: session, day: Day.adding(weekday - 1, to: monday), lines: lines, moved: weekday != session.weekday,
@@ -333,14 +346,21 @@ extension AZStore {
     public func weight(today: String, days: Int? = 21) throws -> WeightSummary {
         let all = try writer.read { db in try WeighIn.order(Column("day"), Column("at")).fetchAll(db) }
         let since = days.map { Day.adding(-$0, to: today) } ?? ""
-        let window = all.filter { $0.day >= since }
-        let trend = WeightTrend.trend(window.map(\.kg))
+        // One trend over every weigh-in (it restarts after a long gap), then the window.
+        let window = WeightTrend.series(all.map { (day: $0.day, kg: $0.kg) }).filter { $0.day >= since }
+        // The change and its span run over the latest stretch of weigh-ins, never across a gap.
+        let latest = window.filter { $0.segment == window.last?.segment }
         let span =
-            if let first = window.first.flatMap({ Day.date($0.day) }), let last = window.last.flatMap({ Day.date($0.day) }) {
+            if let first = latest.first.flatMap({ Day.date($0.day) }), let last = latest.last.flatMap({ Day.date($0.day) }) {
                 Calendar.current.dateComponents([.day], from: first, to: last).day ?? 0
             } else { 0 }
-        let change: Double? = trend.count > 1 ? ((trend[trend.count - 1] - trend[0]) * 10).rounded() / 10 : nil
-        return WeightSummary(latestKg: all.last?.kg, changeKg: change, days: span, trend: trend, trendDays: window.map(\.day))
+        let change: Double? =
+            if let first = latest.first, let last = latest.last, latest.count > 1 {
+                ((last.trendKg - first.trendKg) * 10).rounded() / 10
+            } else { nil }
+        return WeightSummary(
+            latestKg: all.last?.kg, changeKg: change, days: span, trend: window.map(\.trendKg), trendDays: window.map(\.day),
+            readingsKg: window.map(\.kg), trendSegments: window.map(\.segment))
     }
 
     /// Div's changes from the last `days` days, newest first.
@@ -353,6 +373,7 @@ extension AZStore {
 
     /// Sets per muscle this week (Monday to `today`), in the library's muscle order.
     public func volume(today: String, library: Library = .standard) throws -> [MuscleVolume] {
+        let library = try withCustomExercises(library)
         let monday = Self.monday(of: today)
         let sets = try writer.read { db in
             let workouts = try Workout.filter(Column("day") >= monday && Column("day") <= today && Column("skipped") == false)

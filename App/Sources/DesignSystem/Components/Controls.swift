@@ -258,6 +258,85 @@ struct HairlineStack<Content: View>: View {
     }
 }
 
+/// Swipe a row left to reveal a red Delete. A full swipe or a tap on Delete removes it. `openID` is shared by the rows
+/// of a list so only one is open at a time; set it to nil to close them all.
+private struct SwipeToDelete: ViewModifier {
+    let id: UUID
+    @Binding var openID: UUID?
+    let onDelete: () -> Void
+
+    @State private var drag: CGFloat = 0
+    @State private var horizontal: Bool?
+    private let reveal: CGFloat = 88
+
+    private var offset: CGFloat { openID == id ? min(drag - reveal, 0) : min(drag, 0) }
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .trailing) {
+            Button(action: remove) {
+                VStack(spacing: 2) {
+                    Image(systemName: "trash").font(.system(size: 16, weight: .semibold))
+                    Text("Delete").font(.az(12, .bold))
+                }
+                .foregroundStyle(.white)
+                .frame(width: max(-offset, 0))
+                .frame(maxHeight: .infinity)
+                .background(Color.red)
+                .clipped()
+            }
+            .buttonStyle(.plain)
+            .opacity(offset < 0 ? 1 : 0)
+            .accessibilityHidden(true)
+            content
+                .background(AZColor.background)
+                .offset(x: offset)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            if horizontal == nil { horizontal = abs(value.translation.width) > abs(value.translation.height) }
+                            guard horizontal == true else { return }
+                            drag = value.translation.width
+                        }
+                        .onEnded { value in
+                            defer { horizontal = nil }
+                            guard horizontal == true else { return }
+                            let total = (openID == id ? -reveal : 0) + value.translation.width
+                            withAnimation(.snappy(duration: 0.25)) {
+                                if total < -240 {
+                                    drag = 0
+                                    remove()
+                                } else {
+                                    openID = total < -reveal / 2 ? id : nil
+                                    drag = 0
+                                }
+                            }
+                        }
+                )
+        }
+        .clipped()
+        .accessibilityAction(named: "Delete", onDelete)
+    }
+
+    private func remove() {
+        withAnimation(.easeOut(duration: 0.2)) {
+            openID = nil
+            drag = -1000
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            onDelete()
+            drag = 0
+        }
+    }
+}
+
+extension View {
+    /// Swipe-to-delete for a row that isn't in a `List`. See `SwipeToDelete`.
+    func swipeToDelete(id: UUID, openID: Binding<UUID?>, onDelete: @escaping () -> Void) -> some View {
+        modifier(SwipeToDelete(id: id, openID: openID, onDelete: onDelete))
+    }
+}
+
 /// A photo from the asset catalog, cropped to a rounded square. Never a circle (D-013).
 struct PhotoTile: View {
     var name: String

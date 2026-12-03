@@ -1,6 +1,6 @@
 # Schemas
 
-The JSON each job must return, one file per job. The bridge passes it to `claude -p --json-schema`, so the answer is always JSON the app can read, never prose.
+The JSON each job must return, one file per job. The bridge passes it to `codex exec --output-schema` or `claude -p --json-schema`, so the answer is always JSON the app can read, never prose.
 
 | File | Swift type (AZModel) |
 |---|---|
@@ -12,4 +12,4 @@ The JSON each job must return, one file per job. The bridge passes it to `claude
 
 Revising a meal returns `estimate-meal.json` again.
 
-Changes are a list of objects with a `type` (`set_calorie_target`, `set_load`, `swap_exercise`, `move_session`, `change_volume`, `schedule_deload`, `set_protein_target`), the fields for that type, a `reason` and `evidence` (`Proposal` in Swift). Chat's schema leaves out the calorie and protein types. See docs/decisions.md D-008 and D-021.
+Changes are a list of objects with a `type` (`set_calorie_target`, `set_load`, `set_prescription`, `add_custom_exercise`, `swap_exercise`, `move_session`, `change_volume`, `schedule_deload`, `set_protein_target`), the fields for that type, a `reason` and `evidence` (`Proposal` in Swift). Chat's schema leaves out the calorie and protein types. See docs/decisions.md D-008 and D-021.

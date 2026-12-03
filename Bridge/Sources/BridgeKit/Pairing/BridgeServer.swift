@@ -22,7 +22,7 @@ public final class BridgeServer: Sendable {
 
     public let store: PairingStore
     public let bridgeName: String
-    private let status: @Sendable () async -> ClaudeStatus
+    private let status: @Sendable () async -> AccountStatus
     private let handle: @Sendable (Request) async -> Outcome
     private let onChange: @Sendable (Snapshot) -> Void
     private let queue = DispatchQueue(label: "azfit.bridge-server")
@@ -36,11 +36,11 @@ public final class BridgeServer: Sendable {
     }
 
     /// - Parameters:
-    ///   - status: whether Claude is signed in, sent to each phone when it connects.
+    ///   - status: the account Div runs on and whether it's signed in, sent to each phone when it connects.
     ///   - handle: syncs or runs a Div job. Called concurrently, one task per request.
     ///   - onChange: called on any thread when the port or the connected phones change.
     public init(
-        store: PairingStore, bridgeName: String, status: @escaping @Sendable () async -> ClaudeStatus,
+        store: PairingStore, bridgeName: String, status: @escaping @Sendable () async -> AccountStatus,
         handle: @escaping @Sendable (Request) async -> Outcome, onChange: @escaping @Sendable (Snapshot) -> Void = { _ in }
     ) {
         self.store = store
@@ -83,13 +83,17 @@ public final class BridgeServer: Sendable {
         channels.forEach { $0.close() }
     }
 
-    /// Tells every connected phone something changed, such as Claude signing out.
-    public func broadcast(_ claude: ClaudeStatus) {
+    /// Tells every connected phone something changed, such as the account signing out or being switched.
+    public func broadcast(_ status: AccountStatus) {
         let channels = state.withLock { Array($0.channels.values) }
-        let status = BridgeStatus(bridgeName: bridgeName, claude: claude)
+        let status = wireStatus(status)
         for channel in channels {
             Task { try? await channel.send(.status(status)) }
         }
+    }
+
+    private func wireStatus(_ status: AccountStatus) -> BridgeStatus {
+        BridgeStatus(bridgeName: bridgeName, claude: status.claude, account: status.account)
     }
 
     private func makeListener(keys: [ChannelSecurity.Key], port: UInt16) throws -> NWListener {
@@ -157,7 +161,7 @@ public final class BridgeServer: Sendable {
                     snapshot.phones.removeAll { $0.id == id }
                     snapshot.phones.append(ConnectedPhone(id: id, name: hello.phoneName))
                 }
-                try await channel.send(.status(BridgeStatus(bridgeName: bridgeName, claude: await status())))
+                try await channel.send(.status(wireStatus(await status())))
             case .request(let request):
                 let handle = handle
                 let answers = answers
@@ -166,6 +170,8 @@ public final class BridgeServer: Sendable {
                     let outcome = await answers.outcome(for: request, handle: handle)
                     try? await channel.send(.response(Response(id: request.id, outcome: outcome)))
                 }
+            case .cancel(let id):
+                await answers.cancel(id)
             case .status, .response:
                 break
             }
@@ -186,6 +192,8 @@ public final class BridgeServer: Sendable {
 actor Answers {
     private var tasks: [UUID: Task<Outcome, Never>] = [:]
     private var order: [UUID] = []
+    /// Requests the phone stopped, so a late or repeated ask for one gets "Stopped" and not an answer.
+    private var cancelled: [UUID] = []
     private let limit: Int
 
     init(limit: Int = 50) {
@@ -194,6 +202,7 @@ actor Answers {
 
     func outcome(for request: Request, handle: @escaping @Sendable (Request) async -> Outcome) async -> Outcome {
         guard request.job.asksDiv else { return await handle(request) }
+        if cancelled.contains(request.id) { return .failed(Self.stopped) }
         if let task = tasks[request.id] { return await task.value }
         let task = Task.detached { await handle(request) }
         tasks[request.id] = task
@@ -201,4 +210,16 @@ actor Answers {
         if order.count > limit { tasks[order.removeFirst()] = nil }
         return await task.value
     }
+
+    /// Stops the running job for `id` (its CLI process is ended, nothing is saved) and remembers it was stopped.
+    /// The request may arrive after its cancel, so an ID that isn't running yet is remembered too.
+    func cancel(_ id: UUID) {
+        guard !cancelled.contains(id) else { return }
+        cancelled.append(id)
+        if cancelled.count > limit { cancelled.removeFirst() }
+        tasks[id]?.cancel()
+    }
+
+    /// What the phone is told for a job it stopped, and what a stopped `handle` returns.
+    static let stopped = "Stopped"
 }

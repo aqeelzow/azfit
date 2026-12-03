@@ -25,6 +25,42 @@ public enum MealMath {
         kcalPerGram.protein * proteinG + kcalPerGram.carbs * carbsG + kcalPerGram.fat * fatG
     }
 
+    /// An item after the person edits it. Changing the grams scales the macros and calories to match; macros or calories
+    /// typed directly win over that scaling, and changed macros with calories left alone re-derive the calories. A
+    /// portion left as it was follows the grams ("120 g"). Nil when the name is empty or a number is negative.
+    public static func edited(
+        _ item: MealItem, name: String, portion: String, grams: Double, kcal: Double, proteinG: Double, carbsG: Double, fatG: Double
+    ) -> MealItem? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, [grams, kcal, proteinG, carbsG, fatG].allSatisfy({ $0 >= 0 && $0 <= maxTypedKcal * 10 }) else {
+            return nil
+        }
+        let text = portion.trimmingCharacters(in: .whitespacesAndNewlines)
+        var result = item
+        result.name = name
+        if grams != item.grams, item.grams > 0 {
+            let ratio = grams / item.grams
+            result.kcal = item.kcal * ratio
+            result.proteinG = item.proteinG * ratio
+            result.carbsG = item.carbsG * ratio
+            result.fatG = item.fatG * ratio
+            result.portion = text == item.portion ? "\(Int(grams.rounded())) g" : text
+        } else {
+            result.portion = text
+        }
+        result.grams = grams
+        let macrosEdited = [proteinG != item.proteinG, carbsG != item.carbsG, fatG != item.fatG].contains(true)
+        if proteinG != item.proteinG { result.proteinG = proteinG }
+        if carbsG != item.carbsG { result.carbsG = carbsG }
+        if fatG != item.fatG { result.fatG = fatG }
+        if kcal != item.kcal {
+            result.kcal = kcal
+        } else if macrosEdited {
+            result.kcal = kcalFromMacros(result)
+        }
+        return result
+    }
+
     /// A meal typed in by hand: the calories given, or what the macros add up to when they're left out. Nil when
     /// there's nothing to log, or a number is negative or past what one meal could be.
     public static func typed(kcal: Double?, proteinG: Double?, carbsG: Double?, fatG: Double?) -> MealTotals? {

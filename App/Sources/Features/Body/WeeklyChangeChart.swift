@@ -17,19 +17,27 @@ struct WeeklyChangeChart: View {
     private let height: CGFloat = 112
     private let gap: CGFloat = 14
 
-    /// "Weekly loss", "Weekly gain" or "Weekly change", with the unit for the section note.
+    /// "Weekly Weight Loss", "Weekly Weight Gain" or "Weekly Weight Change".
     static func title(_ profile: Profile?) -> String {
-        guard let rate = profile?.targetRatePctPerWeek else { return "Weekly change" }
-        return rate < 0 ? "Weekly loss" : rate > 0 ? "Weekly gain" : "Weekly change"
+        guard let rate = profile?.targetRatePctPerWeek else { return "Weekly Weight Change" }
+        return rate < 0 ? "Weekly Weight Loss" : rate > 0 ? "Weekly Weight Gain" : "Weekly Weight Change"
+    }
+
+    /// What the bars are, in one line.
+    static func caption(_ profile: Profile?) -> String {
+        let rate = profile?.targetRatePctPerWeek ?? 0
+        let moved = rate < 0 ? "Dropped" : rate > 0 ? "Rose" : "Changed"
+        return "How Much Your Trend Weight \(moved) Each Week." + (rate == 0 ? "" : " Dashed Line Is Your Goal.")
     }
 
     static func unit(_ units: UnitSystem) -> String { units.bodyWeight == .kg ? "kg" : "lb" }
 
-    /// The section note: "Goal 0.9 lb", or the unit alone when holding steady.
+    /// The section note: "Goal -0.9 lb/Week", or the unit alone when holding steady.
     static func note(_ profile: Profile?, weightKg: Double?, units: UnitSystem) -> String {
         guard let goal = goalKg(profile, weightKg: weightKg) else { return unit(units) }
         let number = units.bodyWeight == .kg ? goal : goal * UnitSystem.poundsPerKg
-        return "Goal \(String(format: "%.1f", number)) \(unit(units))"
+        let sign = (profile?.targetRatePctPerWeek ?? -1) > 0 ? "+" : "-"
+        return "Goal \(sign)\(String(format: "%.1f", number)) \(unit(units))/Week"
     }
 
     /// The planned weekly change in kg. Nil when holding steady or without a weight.
@@ -77,6 +85,9 @@ struct WeeklyChangeChart: View {
                     .frame(maxWidth: .infinity)
                 }
             }
+
+            Text(Self.caption(profile)).font(.az(13)).foregroundStyle(AZColor.muted)
+                .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
         }
         .monospacedDigit()
         .accessibilityElement()

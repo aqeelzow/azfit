@@ -3,7 +3,7 @@ import AZStore
 import AZSync
 import SwiftUI
 
-/// Adding food to a meal: search your own foods and the food database, scan a barcode, make a food, or log
+/// Adding food to a meal: search your own foods and the food database, snap it, scan a barcode, make a food, or log
 /// something from before again in one tap.
 struct AddFoodView: View {
     @Environment(Router.self) private var router
@@ -37,12 +37,15 @@ struct AddFoodView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     SlotPicker(slot: $slot)
                     searchField.padding(.top, 14)
-                    HStack(spacing: 8) {
-                        PillButton(title: "Scan barcode", systemImage: "barcode.viewfinder", style: .fill) { scanning = true }
-                        PillButton(title: "Create food", systemImage: "plus", style: .fill) {
-                            router.push(.createFood(slot, barcode: nil))
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            action("Snap a meal", "camera", isDiv: true) { router.present(.snap, slot: slot) }
+                            action("Scan barcode", "barcode.viewfinder") { scanning = true }
                         }
-                        PillButton(title: "Quick add", systemImage: "number", style: .fill) { router.push(.quickAdd(slot)) }
+                        HStack(spacing: 8) {
+                            action("Create food", "plus") { router.push(.createFood(slot, barcode: nil)) }
+                            action("Quick add", "number") { router.push(.quickAdd(slot)) }
+                        }
                     }
                     .padding(.top, 12)
 
@@ -120,6 +123,21 @@ struct AddFoodView: View {
         .padding(.horizontal, 16)
         .frame(height: 52)
         .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+    }
+
+    /// One way to add food. Lavender when Div does the work.
+    private func action(_ title: String, _ systemImage: String, isDiv: Bool = false, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage).font(.system(size: 15, weight: .bold)).foregroundStyle(isDiv ? AZColor.divInk : AZColor.ink)
+                Text(title).font(.az(15, .bold)).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(isDiv ? AZColor.divTint : AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
     }
 
     private func foodRow(_ food: Food) -> some View {

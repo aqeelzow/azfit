@@ -17,7 +17,7 @@ struct EatView: View {
                 HStack(alignment: .bottom) {
                     LargeTitle(caption: AppEnvironment.caption(environment.today), title: "Eat")
                     Spacer()
-                    IconButton(systemImage: "target", label: "Calorie target") { router.push(.calorieTarget) }
+                    IconButton(systemImage: "target", label: "Calorie Target") { router.push(.calorieTarget) }
                 }
                 summary(food).padding(.top, 16)
                 water(food).padding(.top, 12)
@@ -43,7 +43,7 @@ struct EatView: View {
             } label: {
                 HStack(spacing: 4) {
                     if let target = food?.targetKcal {
-                        Text("kcal left of").foregroundStyle(AZColor.divMuted)
+                        Text("kcal Left of").foregroundStyle(AZColor.divMuted)
                         Text(target.grouped).fontWeight(.bold).monospacedDigit()
                         if food?.targetByDiv == true { DivMark().padding(.leading, 1) }
                     } else {
@@ -104,12 +104,12 @@ struct EatView: View {
                 MeterBar(value: ml / goal, color: AZColor.water, track: AZColor.track, height: 6)
                 Text("\(glasses) \(glasses == 1 ? "glass" : "glasses") of 250 ml").font(.az(13)).foregroundStyle(AZColor.muted)
             }
-            IconButton(systemImage: "minus", label: "Take back a glass", size: 40, background: AZColor.card) {
+            IconButton(systemImage: "minus", label: "Take Back a Glass", size: 40, background: AZColor.card) {
                 change { try $0.removeLastWater(on: environment.today) }
             }
             .disabled(ml <= 0)
             .opacity(ml <= 0 ? 0.4 : 1)
-            IconButton(systemImage: "plus", label: "Add a glass of water", size: 40, background: AZColor.water, foreground: .white) {
+            IconButton(systemImage: "plus", label: "Add a Glass of Water", size: 40, background: AZColor.water, foreground: .white) {
                 change { try $0.logWater(day: environment.today) }
             }
         }
@@ -127,7 +127,7 @@ struct EatView: View {
 
     // MARK: Complete day
 
-    /// "That's everything": only days marked complete count in Div's weekly calorie check, since a partly logged day
+    /// "That's Everything": only days marked complete count in Div's weekly calorie check, since a partly logged day
     /// would look like eating less.
     private func dayDone(_ food: FoodSummary?) -> some View {
         let done = food?.dayComplete == true
@@ -146,7 +146,7 @@ struct EatView: View {
             if done {
                 PillButton(title: "Undo", style: .card) { change { try $0.setDayComplete(environment.today, nil) } }
             } else {
-                PillButton(title: "That's everything", style: .dark) { change { try $0.setDayComplete(environment.today, true) } }
+                PillButton(title: "That's Everything", style: .dark) { change { try $0.setDayComplete(environment.today, true) } }
             }
         }
         .padding(14)
@@ -171,7 +171,7 @@ struct EatView: View {
                 ForEach(shown) { micro in microRow(micro, micros[micro.rawValue] ?? 0, goal: goals[micro] ?? micro.dailyValue) }
             }
             .padding(.top, 14)
-            Button(allMicros ? "Show fewer" : "Show all \(Micronutrient.allCases.count)") {
+            Button(allMicros ? "Show Fewer" : "Show All \(Micronutrient.allCases.count)") {
                 withAnimation(.snappy(duration: 0.2)) { allMicros.toggle() }
             }
             .font(.az(14.5, .bold))
@@ -186,7 +186,7 @@ struct EatView: View {
         return VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
                 Text(micro.title).font(.az(15, .semibold))
-                if micro.isLimit { Text("limit").font(.az(12.5, .semibold)).foregroundStyle(AZColor.faint) }
+                if micro.isLimit { Text("Limit").font(.az(12.5, .semibold)).foregroundStyle(AZColor.faint) }
                 Spacer()
                 Text("\(Self.amount(amount)) / \(Self.amount(goal)) \(micro.unit)")
                     .font(.az(14, .semibold)).foregroundStyle(over ? AZColor.lagging : AZColor.muted).monospacedDigit()
@@ -242,10 +242,10 @@ struct EatView: View {
         .frame(minHeight: 64)
         .contentShape(.rect)
         .contextMenu {
-            Button("Log again", systemImage: "arrow.clockwise") {
+            Button("Log Again", systemImage: "arrow.clockwise") {
                 change { try $0.logMeal(meal.again(day: environment.today, slot: meal.mealSlot)) }
             }
-            Menu("Move to", systemImage: "arrow.right") {
+            Menu("Move To", systemImage: "arrow.right") {
                 ForEach(Meal.Slot.allCases.filter { $0 != meal.mealSlot }) { slot in
                     Button(slot.title) { change { try $0.moveMeal(meal.id, to: slot) } }
                 }
@@ -253,7 +253,7 @@ struct EatView: View {
             Button("Remove", systemImage: "trash", role: .destructive) { change { try $0.removeMeal(meal.id) } }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityAction(named: "Log again") { change { try $0.logMeal(meal.again(day: environment.today, slot: meal.mealSlot)) } }
+        .accessibilityAction(named: "Log Again") { change { try $0.logMeal(meal.again(day: environment.today, slot: meal.mealSlot)) } }
         .accessibilityAction(named: "Remove") { change { try $0.removeMeal(meal.id) } }
     }
 

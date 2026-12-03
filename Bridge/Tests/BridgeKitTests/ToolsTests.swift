@@ -62,7 +62,7 @@ import Testing
         #expect((initialized["result"] as! [String: Any])["protocolVersion"] as? String == "2025-06-18")
         #expect(s.respond(to: #"{"jsonrpc":"2.0","method":"notifications/initialized"}"#) == nil)
         let list = try answer(s, #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
-        #expect(((list["result"] as! [String: Any])["tools"] as! [Any]).count == 6)
+        #expect(((list["result"] as! [String: Any])["tools"] as! [Any]).count == 7)
     }
 
     @Test func toolCallsAnswerAndAreLogged() throws {

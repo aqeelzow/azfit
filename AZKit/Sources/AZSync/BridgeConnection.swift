@@ -1,6 +1,7 @@
 import AZModel
 import AZStore
 import Foundation
+import Network
 import Observation
 
 /// Where the phone keeps its pairing code (the Keychain in the app, memory in tests and previews).
@@ -43,6 +44,8 @@ public final class BridgeConnection {
 
     /// The phone's database. Set it and every connection starts with a sync, and `ask` sends whose data it is.
     @ObservationIgnored public var store: AZStore?
+    /// Set while a logout clears this phone: nothing syncs until it's lifted.
+    public private(set) var syncPaused = false
     /// When the last sync finished.
     public private(set) var lastSynced: Date?
     /// How many questions Div is still working on. The app asks iOS for background time while there are any.
@@ -54,12 +57,15 @@ public final class BridgeConnection {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var attempt = 0
     @ObservationIgnored private let retryDelays: [Duration]
+    @ObservationIgnored private var monitor: NWPathMonitor?
+    /// Waits between reconnect attempts: quick at first, then settling at 10 seconds. Reset by a success.
+    public nonisolated static let defaultRetryDelays: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2), .seconds(5), .seconds(10)]
     /// How long a dropped question waits for the Mac to come back before giving up. Time the app spends suspended
     /// barely counts, so an answer is still collected after a long break.
     @ObservationIgnored private let patience: Duration
 
     public init(
-        storage: any PairingStorage, phoneName: String, retryDelays: [Duration] = [.seconds(3), .seconds(10), .seconds(30)],
+        storage: any PairingStorage, phoneName: String, retryDelays: [Duration] = BridgeConnection.defaultRetryDelays,
         patience: Duration = .seconds(90)
     ) {
         self.patience = patience
@@ -93,6 +99,7 @@ public final class BridgeConnection {
         if case .connecting = state { return }
         work?.cancel()
         link?.close()
+        watchNetwork()
         let link = BridgeLink(code: code, phoneName: phoneName)
         self.link = link
         state = .connecting
@@ -115,6 +122,8 @@ public final class BridgeConnection {
 
     /// Stops connecting. Call when the app goes to the background.
     public func stop() {
+        monitor?.cancel()
+        monitor = nil
         work?.cancel()
         work = nil
         link?.close()
@@ -126,7 +135,7 @@ public final class BridgeConnection {
     /// on the bridge, so it fails if that sync does.
     public func ask(_ job: Job) async throws -> Outcome {
         switch job {
-        case .sync, .estimateMeal, .reviseMeal, .people, .restore: break
+        case .sync, .estimateMeal, .reviseMeal, .people, .restore, .logoutBackup: break
         case .sessionReview: try await sync()
         case .chat: try? await sync()
         }
@@ -148,6 +157,11 @@ public final class BridgeConnection {
             do {
                 return try await link.ask(request)
             } catch {
+                if error is CancellationError || Task.isCancelled {
+                    // The bridge may be running it on a link that has since dropped: tell whichever is current.
+                    self.link?.cancel(request.id)
+                    throw CancellationError()
+                }
                 resends += 1
                 guard resends <= 20 else { throw error }
                 link = try await replacement(for: link, otherwise: error)
@@ -167,12 +181,16 @@ public final class BridgeConnection {
         throw error
     }
 
+    public func setSyncPaused(_ paused: Bool) {
+        syncPaused = paused
+    }
+
     /// Sends the phone's new rows to the bridge and brings back the bridge's (Div's changes), until both are caught up.
     public func sync() async throws {
-        guard let store, let person = try store.profile()?.id else { return }
+        guard !syncPaused, let store, let person = try store.profile()?.id else { return }
         var more = true
         while more {
-            let batch = try store.changes(after: try store.acknowledgedSeq(by: Self.bridgePeer))
+            let batch = try store.outgoingChanges(to: Self.bridgePeer, customFoods: bridgeTakesCustomFoods)
             let since = try store.receivedSeq(from: Self.bridgePeer)
             guard case .synced(let pull) = try await send(.sync(SyncPush(batch: batch, since: since)), person: person) else {
                 throw BridgeLink.Failure.disconnected("The bridge didn't sync.")
@@ -184,7 +202,12 @@ public final class BridgeConnection {
         lastSynced = .now
     }
 
-    static let bridgePeer = "bridge"
+    public static let bridgePeer = "bridge"
+
+    private var bridgeTakesCustomFoods: Bool {
+        if case .connected(let status) = state { return status.customFoods }
+        return false
+    }
 
     /// The people this Mac keeps data for, for signing in on a new phone.
     public func people() async throws -> [PersonSummary] {
@@ -207,6 +230,24 @@ public final class BridgeConnection {
         }
     }
 
+    /// Sends the complete local snapshot, then requires the bridge to confirm how many rows it stored.
+    public func backupForLogout() async throws {
+        guard let store, let person = try store.profile()?.id else {
+            throw BridgeLink.Failure.disconnected("Finish setting up AZfit before logging out.")
+        }
+        // Sync first, so the Mac's newer changes (Div's, say) reach this phone before its full copy goes back.
+        try await sync()
+        let snapshot = try store.snapshot()
+        switch try await send(.logoutBackup(snapshot), person: person) {
+        case .backupConfirmed(let count) where count == snapshot.rows.count:
+            // The Mac now holds everything through this snapshot, custom foods too. Persist that.
+            try store.confirmBackup(through: snapshot.lastSeq, by: Self.bridgePeer)
+            return
+        case .failed(let reason): throw BridgeLink.Failure.disconnected(reason)
+        default: throw BridgeLink.Failure.disconnected("The Mac didn't confirm the complete backup.")
+        }
+    }
+
     private func send(_ job: Job, person: UUID? = nil) async throws -> Outcome {
         guard let link, case .connected = state else {
             throw BridgeLink.Failure.disconnected(offlineReason ?? "Your Mac isn't connected.")
@@ -224,6 +265,27 @@ public final class BridgeConnection {
         attempt = 0
         state = .connected(status)
         Task { try? await sync() }
+    }
+
+    /// Retries at once when the network comes back (the first report is just the current state).
+    private func watchNetwork() {
+        guard monitor == nil else { return }
+        let monitor = NWPathMonitor()
+        self.monitor = monitor
+        let (paths, sink) = AsyncStream<Bool>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        monitor.pathUpdateHandler = { sink.yield($0.status == .satisfied) }
+        monitor.start(queue: .global())
+        Task { [weak self] in
+            var wasSatisfied: Bool?
+            for await satisfied in paths {
+                defer { wasSatisfied = satisfied }
+                guard let self, self.monitor === monitor else { return }
+                if satisfied, wasSatisfied == false, case .offline = self.state {
+                    self.attempt = 0
+                    self.connect()
+                }
+            }
+        }
     }
 
     private func lost(_ reason: String) {

@@ -37,6 +37,9 @@ final class Router {
         /// Changing your own calorie, macro and water targets (Div then weighs in).
         case editTargets
         case weighIn, measurements, progress
+        /// One body scan, and comparing two (starting from the given one, or the latest).
+        case scan(UUID)
+        case compareScans(UUID?)
     }
 
     /// Full-screen, always-dark screens that slide up over everything.
@@ -48,17 +51,21 @@ final class Router {
     var tab: Tab = .home
     var path: [Route] = []
     var cover: Cover?
+    /// The meal a snapped photo is for, when the camera opened from that meal. Nil: the meal of the photo's time.
+    var snapSlot: Meal.Slot?
     var isQuickAddOpen = false
     /// A day for Train to pick when it shows, from tapping it in Home's week strip.
     var trainDay: String?
+    var logoutGeneration = 0
 
     func push(_ route: Route) {
         isQuickAddOpen = false
         path.append(route)
     }
 
-    func present(_ cover: Cover) {
+    func present(_ cover: Cover, slot: Meal.Slot? = nil) {
         isQuickAddOpen = false
+        snapSlot = slot
         self.cover = cover
     }
 
@@ -92,6 +99,12 @@ final class Router {
     func pop() {
         if !path.isEmpty { path.removeLast() }
     }
+
+    func loggedOut() {
+        path = []
+        tab = .home
+        logoutGeneration += 1
+    }
 }
 
 /// A meal photo on its way to Div: a JPEG ready to send (`PhotoPrep`). Compared by `id`, so routes stay cheap.
@@ -99,6 +112,9 @@ struct MealPhoto: Hashable {
     let id = UUID()
     let jpeg: Data
     let takenAt: Date
+    /// The meal it's for, when the person picked one.
+    var slot: Meal.Slot?
+    var volume: MealVolume?
 
     static func == (a: Self, b: Self) -> Bool { a.id == b.id }
     func hash(into hasher: inout Hasher) { hasher.combine(id) }

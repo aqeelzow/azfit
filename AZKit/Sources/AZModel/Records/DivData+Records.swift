@@ -14,12 +14,13 @@ public struct PersonRecords: Sendable, Equatable {
     public var workouts: [Workout]
     public var sets: [LoggedSet]
     public var changes: [DivChange]
+    public var customExercises: [CustomExercise]
 
     public init(
         profile: Profile, targets: [NutritionTarget] = [], memories: [Memory] = [], sessions: [PlannedSession] = [],
         plannedExercises: [PlannedExercise] = [], weighIns: [WeighIn] = [], measurements: [BodyMeasurement] = [],
         meals: [Meal] = [], foodDays: [FoodDay] = [], workouts: [Workout] = [], sets: [LoggedSet] = [],
-        changes: [DivChange] = []
+        changes: [DivChange] = [], customExercises: [CustomExercise] = []
     ) {
         self.profile = profile
         self.targets = targets
@@ -33,6 +34,7 @@ public struct PersonRecords: Sendable, Equatable {
         self.workouts = workouts
         self.sets = sets
         self.changes = changes
+        self.customExercises = customExercises
     }
 
     /// The target in force on `day`: the latest one that started on or before it.
@@ -45,6 +47,8 @@ extension DivData {
     /// What Div's read tools answer from, for `today`. Exercises are named as in the library, because Div names them
     /// back in its changes. `calorieFloorKcal` comes from AZMath (`Targets.calorieFloor`).
     public init(_ r: PersonRecords, today: String, calorieFloorKcal: Int, library: Library = .standard) {
+        let library = library.adding(r.customExercises)
+        customExercises = r.customExercises.isEmpty ? nil : r.customExercises
         func name(_ id: String) -> String { library.exercise(id)?.name ?? id }
         let target = r.target(on: today)
         let previous = target.flatMap { t in r.targets.filter { $0.startDay < t.startDay }.max { $0.startDay < $1.startDay } }

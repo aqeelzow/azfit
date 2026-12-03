@@ -106,7 +106,8 @@ struct DivLogView: View {
     private func icon(_ change: PlanChange) -> String {
         switch change {
         case .setCalorieTarget, .setProteinTarget: "flame.fill"
-        case .setLoad, .changeVolume: "dumbbell.fill"
+        case .setLoad, .setPrescription, .changeVolume: "dumbbell.fill"
+        case .addCustomExercise: "plus"
         case .swapExercise: "arrow.left.arrow.right"
         case .moveSession: "calendar"
         case .scheduleDeload: "arrow.down.right"

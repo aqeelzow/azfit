@@ -29,6 +29,7 @@ extension Workout: StoredRecord { public static let databaseTableName = "workout
 extension LoggedSet: StoredRecord { public static let databaseTableName = "logged_set" }
 extension Meal: StoredRecord { public static let databaseTableName = "meal" }
 extension CustomFood: StoredRecord { public static let databaseTableName = "custom_food" }
+extension CustomExercise: StoredRecord { public static let databaseTableName = "custom_exercise" }
 extension WaterLog: StoredRecord { public static let databaseTableName = "water_log" }
 extension FoodDay: StoredRecord { public static let databaseTableName = "food_day" }
 extension WeighIn: StoredRecord { public static let databaseTableName = "weigh_in" }

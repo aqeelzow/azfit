@@ -18,7 +18,7 @@ struct WorkoutDoneView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     DivAvatar(size: 72, mood: .proud).padding(.top, 16)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("Nice work, Alex").font(.az(34, .heavy)).tracking(-0.85)
+                        Text("Nice Work, Alex").font(.az(34, .heavy)).tracking(-0.85)
                         Text("Push A · 52:18 · Saturday, Nov 21").font(.az(15)).foregroundStyle(AZColor.muted).monospacedDigit()
                     }
                     .padding(.top, 14)
@@ -33,7 +33,7 @@ struct WorkoutDoneView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 28)
 
-                    SectionHeader(title: "New record", note: "History").padding(.top, 30)
+                    SectionHeader(title: "New Record", note: "History").padding(.top, 30)
                     Button {
                         router.push(.progress)
                     } label: {
@@ -85,18 +85,18 @@ struct WorkoutDoneView: View {
         .contentShape(.rect)
     }
 
-    /// "What I changed today": a DivNote whose body is a short list with a purple rule on the left of each line.
+    /// "What I Changed Today": a DivNote whose body is a short list with a purple rule on the left of each line.
     private var recap: some View {
         HStack(alignment: .top, spacing: 12) {
             DivAvatar(size: 36)
             VStack(alignment: .leading, spacing: 3) {
-                Text("What I changed today").font(.az(15, .bold))
+                Text("What I Changed Today").font(.az(15, .bold))
                 VStack(alignment: .leading, spacing: 6) {
                     ruled("I lowered set 3 to 6 reps - next week we retry 8.")
                     ruled("Landmine press felt easy at 25 kg. Next time 27.5 kg.")
                 }
                 .padding(.top, 2)
-                PillButton(title: "See Div's log") { router.push(.divLog) }.padding(.top, 8)
+                PillButton(title: "See Div's Log") { router.push(.divLog) }.padding(.top, 8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

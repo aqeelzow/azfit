@@ -2,7 +2,7 @@
 //
 // Built:
 // - Div's jobs (`Div`): weekly review, session review, meal estimate and chat, each run with the user's own
-//   `claude -p` (`ClaudeCLI`, D-007), using the prompts, schemas and tools in Div/ (`DivFiles`).
+//   Claude or ChatGPT account (`DivAccounts`, D-007, D-040), using the prompts, schemas and tools in Div/ (`DivFiles`).
 // - The policy that decides what Div's changes may do (`ChangePolicy`, `SessionPolicy`, `MealChecks`, D-009).
 // - The read tools chat uses, served over MCP (`DivToolServer`, D-021), and the eval runner (`DivEvals`, D-015).
 //

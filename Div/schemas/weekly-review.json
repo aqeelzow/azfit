@@ -133,6 +133,96 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "set_prescription"
+              },
+              "exercise": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "sets": {
+                "type": "integer",
+                "description": "1 to 10. Repeat the current number to leave it."
+              },
+              "rep_min": {
+                "type": "integer",
+                "description": "1 to 30."
+              },
+              "rep_max": {
+                "type": "integer",
+                "description": "1 to 30, at least rep_min."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "exercise",
+              "sets",
+              "rep_min",
+              "rep_max",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "add_custom_exercise"
+              },
+              "name": {
+                "type": "string",
+                "description": "The exercise's name as the person would say it, only when search_exercises found no match."
+              },
+              "muscles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Library muscle ids that get a full set, e.g. biceps, lats, quads. Up to 4."
+              },
+              "equipment": {
+                "type": "string",
+                "description": "dumbbell, barbell, cable, machine, bodyweight, ez_bar, smith, trap_bar, kettlebell, or other."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "muscles",
+              "equipment",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "swap_exercise"
               },
               "from": {

@@ -41,6 +41,24 @@ public enum Targets {
         public var kcal: Int
         /// The floor raised the target.
         public var heldAtFloor: Bool
+
+        /// Maintenance to the nearest 50, for showing the working. With no adjustment it is the target itself, so a
+        /// second rounding can't put them 50 apart.
+        public var shownMaintenance: Int {
+            goalAdjustment == 0 && !heldAtFloor ? kcal : Int((Double(maintenance) / 50).rounded()) * 50
+        }
+
+        /// What to show for the goal, so `shownMaintenance` plus this is the target. Held at the floor, it is the real
+        /// adjustment, since the floor decided the target instead.
+        public var shownAdjustment: Int { heldAtFloor ? goalAdjustment : kcal - shownMaintenance }
+    }
+
+    /// Ages onboarding takes.
+    public static let plausibleAge = 14...99
+
+    /// A typed age. Nil until it is a whole number in `plausibleAge`, so "3" on the way to "30" means nothing yet.
+    public static func age(typed text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespaces)).flatMap { plausibleAge.contains($0) ? $0 : nil }
     }
 
     /// A first calorie target: BMR × 1.5 (lightly active plus training), then the goal's pace

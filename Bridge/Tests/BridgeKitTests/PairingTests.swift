@@ -57,7 +57,8 @@ func tempStore() -> PairingStore {
     @Test func aPairedPhoneFindsTheBridgeAndAsksDiv() async throws {
         let store = tempStore()
         let server = BridgeServer(
-            store: store, bridgeName: "Test bridge \(UUID().uuidString.prefix(6))", status: { .ready },
+            store: store, bridgeName: "Test bridge \(UUID().uuidString.prefix(6))",
+            status: { AccountStatus(account: .chatGPT, claude: .ready) },
             handle: { request in
                 guard case .chat(let request) = request.job else { return .failed("no") }
                 return .chat(ChatReply(reply: "You said: \(request.message)", model: "claude-test"))
@@ -80,7 +81,8 @@ func tempStore() -> PairingStore {
         let store = tempStore()
         let runs = Mutex(0)
         let server = BridgeServer(
-            store: store, bridgeName: "Test bridge \(UUID().uuidString.prefix(6))", status: { .ready },
+            store: store, bridgeName: "Test bridge \(UUID().uuidString.prefix(6))",
+            status: { AccountStatus(account: .chatGPT, claude: .ready) },
             handle: { request in
                 runs.withLock { $0 += 1 }
                 try? await Task.sleep(for: .seconds(1))
@@ -109,7 +111,9 @@ func tempStore() -> PairingStore {
 
     @Test func theAddressInTheCodeWorksWithoutBonjour() async throws {
         let store = tempStore()
-        let server = BridgeServer(store: store, bridgeName: "Test bridge", status: { .signedOut }, handle: { _ in .failed("x") })
+        let server = BridgeServer(
+            store: store, bridgeName: "Test bridge", status: { AccountStatus(account: .claude, claude: .signedOut) },
+            handle: { _ in .failed("x") })
         var code = store.newCode(bridgeName: "Test bridge", hosts: [], port: 0)
         server.start()
         defer { server.stop() }
@@ -123,11 +127,14 @@ func tempStore() -> PairingStore {
         code.port = try #require(port)
         let status = try await BridgeLink(code: code, phoneName: "iPhone").connect(searchFor: .milliseconds(200))
         #expect(status.claude == .signedOut)
+        #expect(status.account == .claude)
     }
 
     @Test func aForgottenPhoneCantConnect() async throws {
         let store = tempStore()
-        let server = BridgeServer(store: store, bridgeName: "Test bridge", status: { .ready }, handle: { _ in .failed("x") })
+        let server = BridgeServer(
+            store: store, bridgeName: "Test bridge", status: { AccountStatus(account: .chatGPT, claude: .ready) },
+            handle: { _ in .failed("x") })
         var code = store.newCode(bridgeName: "Test bridge", hosts: [], port: 0)
         _ = store.newCode(bridgeName: "Test bridge", hosts: [], port: 0)  // replaces the unscanned first code
         server.start()
@@ -244,6 +251,23 @@ func tempStore() -> PairingStore {
         #expect(try phone.all(DivChange.self).first?.job == "session_review")
     }
 
+    @Test func aLogoutBackupLandsOnAFreshMacAndIsConfirmed() async throws {
+        let phone = try AZStore.inMemory()
+        try phone.start(
+            Profile(name: "Sam", sex: .male, birthYear: 1996, heightCm: 180, goal: .cut, trainingDays: 4), weightKg: 82,
+            today: "2026-11-23")
+        let person = try #require(try phone.profile()?.id)
+        try phone.saveCustomFood(CustomFood(name: "Test bar", servingLabel: "1 bar", kcal: 200, proteinG: 20, carbsG: 22, fatG: 6))
+        let snapshot = try phone.snapshot()
+        let people = PeopleStores(folder: FileManager.default.temporaryDirectory.appending(path: "azfit-people-\(UUID().uuidString)"))
+        let jobs = PhoneJobs(div: { throw CancellationError() }, people: people)
+
+        let outcome = await jobs.handle(Request(job: .logoutBackup(snapshot), person: person))
+        #expect(outcome == .backupConfirmed(snapshot.rows.count))
+        #expect(try people.store(for: person).customFoods().map(\.name) == ["Test bar"])
+        #expect(await jobs.handle(Request(job: .logoutBackup(snapshot), person: nil)) == .failed("Finish setting up AZfit first."))
+    }
+
     @Test func mealPhotoAndAnswerComeBackWithTotalsFromCode() async throws {
         // The model's items add up to 260, whatever it says elsewhere: the phone logs the code's total (D-010).
         let answer = """
@@ -272,14 +296,24 @@ func tempStore() -> PairingStore {
     }
 
     @Test func mealPhotoSaysWhyItCouldntRun() async {
-        let jobs = PhoneJobs(div: { throw ClaudeError.notInstalled }, people: PeopleStores(folder: FileManager.default.temporaryDirectory))
+        let jobs = PhoneJobs(
+            div: { throw ClaudeError.notInstalled(.chatGPT) }, people: PeopleStores(folder: FileManager.default.temporaryDirectory))
         let photo = MealPhotoRequest(photo: Data([1]), mediaType: .jpeg)
         #expect(await jobs.handle(Request(job: .estimateMeal(photo))) == .failed("Codex isn't installed on your Mac."))
     }
 
     @Test func syncNeedsAPerson() async {
-        let jobs = PhoneJobs(div: { throw ClaudeError.notInstalled }, people: PeopleStores(folder: FileManager.default.temporaryDirectory))
+        let jobs = PhoneJobs(
+            div: { throw ClaudeError.notInstalled(.chatGPT) }, people: PeopleStores(folder: FileManager.default.temporaryDirectory))
         let push = SyncPush(batch: SyncBatch(rows: [], lastSeq: 0, more: false), since: 0)
         #expect(await jobs.handle(Request(job: .sync(push))) == .failed("Finish setting up AZfit first."))
     }
+}
+
+@Test func pairingCodeHostsIncludeEveryAddress() {
+    #expect(
+        HostAddresses.usable(["Mac.local", "", "10.0.0.2", "169.254.1.1", "100.64.0.9", "10.0.0.2"]) == [
+            "Mac.local", "10.0.0.2", "100.64.0.9",
+        ])
+    #expect(HostAddresses.current(hostName: "Mac.local").first == "Mac.local")
 }
