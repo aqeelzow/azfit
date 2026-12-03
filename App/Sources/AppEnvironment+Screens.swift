@@ -19,6 +19,19 @@ extension AppEnvironment {
         return Calendar.current.date(bySettingHour: c.hour ?? 12, minute: c.minute ?? 0, second: c.second ?? 0, of: date) ?? date
     }
 
+    /// "Log Food Times" in Settings (What Div knows): on by default. It decides whether a new food keeps a time.
+    static let logFoodTimesKey = "logFoodTimes"
+
+    static var logsFoodTimes: Bool {
+        UserDefaults.standard.object(forKey: logFoodTimesKey) as? Bool ?? true
+    }
+
+    /// The one way a new food is logged (search, barcode, typed, photo, voice, quick add, Log Again), so the setting applies
+    /// to all of them.
+    func logMeal(_ meal: Meal) throws {
+        try store.logMeal(meal, hasTime: Self.logsFoodTimes)
+    }
+
     var units: UnitSystem { profile?.units ?? .canadian }
 
     /// Div's latest Sunday review, while it's still this week's news (8 days).

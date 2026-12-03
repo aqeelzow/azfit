@@ -121,6 +121,9 @@ struct ChatEntries: View {
     private static func icon(_ change: PlanChange) -> String {
         switch change {
         case .swapExercise: "arrow.left.arrow.right"
+        case .addExercise: "plus"
+        case .removeExercise: "minus"
+        case .reorderExercises: "arrow.up.arrow.down"
         case .moveSession: "calendar"
         case .setLoad, .setPrescription, .setTargetRIR: "scalemass"
         case .renameMeal: "fork.knife"

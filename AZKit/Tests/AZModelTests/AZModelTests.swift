@@ -22,6 +22,25 @@ import Testing
         #expect(try DivJSON.string(Proposal(.moveSession(session: "Legs", toDay: "Friday", thisWeekOnly: true))).contains("this_week_only"))
     }
 
+    @Test func sessionExerciseChangesRoundTripFlat() throws {
+        let changes: [PlanChange] = [
+            .addExercise(session: "Pull", exercise: "Barbell row", sets: 3, repMin: 8, repMax: 12, position: 2),
+            .addExercise(session: "Pull", exercise: "Barbell row", sets: 3, repMin: 8, repMax: 12, position: nil),
+            .removeExercise(session: "Pull", exercise: "Shrug"),
+            .reorderExercises(session: "Pull", order: ["Lat pulldown", "Barbell row"]),
+        ]
+        for change in changes {
+            let p = Proposal(change, reason: "r")
+            #expect(try DivJSON.decode(Proposal.self, from: DivJSON.encode(p)) == p)
+        }
+        let json =
+            #"{"type":"add_exercise","session":"Pull","exercise":"Shrug","sets":3,"rep_min":10,"rep_max":15,"position":null,"reason":"r"}"#
+        #expect(
+            try DivJSON.decode(Proposal.self, from: Data(json.utf8)).change
+                == .addExercise(session: "Pull", exercise: "Shrug", sets: 3, repMin: 10, repMax: 15, position: nil))
+        #expect(changes.map(\.kind) == ["add_exercise", "add_exercise", "remove_exercise", "reorder_exercises"])
+    }
+
     @Test func unknownChangeTypesAreRejected() {
         let json = #"{"type":"log_food","reason":"r","evidence":[]}"#
         #expect(throws: DecodingError.self) { try DivJSON.decode(Proposal.self, from: Data(json.utf8)) }

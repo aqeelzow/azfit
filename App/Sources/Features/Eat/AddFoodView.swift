@@ -276,7 +276,7 @@ struct AddFoodView: View {
     }
 
     private func log(_ meal: Meal) {
-        guard (try? environment.store.logMeal(meal.again(day: environment.logDay, at: environment.logTime(), slot: slot))) != nil else {
+        guard (try? environment.logMeal(meal.again(day: environment.logDay, at: environment.logTime(), slot: slot))) != nil else {
             return
         }
         environment.changed()

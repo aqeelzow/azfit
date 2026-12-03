@@ -23,6 +23,8 @@ struct MealView: View {
     @State private var answered: String?
     @State private var weighedG: Double?
     @State private var draft = ""
+    /// The person opened the field to tell Div what to change, when Div had no question of its own.
+    @State private var isTelling = false
     @State private var grams = ""
     @State private var isWeighing = false
     /// Why the last answer or weight didn't go through; the estimate on screen stays.
@@ -212,6 +214,18 @@ struct MealView: View {
     private func note(_ reply: MealEstimateReply) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             question(reply)
+            // Div's own question already has a field; otherwise the person can always tell Div what's off.
+            if phase == .ready, answered != nil || reply.estimate.followUpQuestion.isEmpty {
+                if isTelling {
+                    questionField(Self.changeQuestion)
+                } else {
+                    PillButton(title: "Tell Div What to Change", systemImage: "bubble.left", style: .fill) {
+                        isTelling = true
+                        focus = .answer
+                    }
+                    .padding(.top, 10)
+                }
+            }
             if let problem {
                 Text(problem).font(.az(14)).foregroundStyle(AZColor.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             }
@@ -257,6 +271,8 @@ struct MealView: View {
             if isWeighing { weighField.padding(.top, 10) }
         }
     }
+
+    static let changeQuestion = "What should change about this meal? Items, amounts, cooking oil or anything else."
 
     private func questionField(_ question: String) -> some View {
         HStack(spacing: 8) {
@@ -397,6 +413,7 @@ struct MealView: View {
             self.current = reply
             answered = "You said: \(text)"
             draft = ""
+            isTelling = false
         }
         phase = .ready
     }
@@ -480,7 +497,7 @@ struct MealView: View {
             kcalLow: reply.estimate.kcalLow, kcalHigh: reply.estimate.kcalHigh, proteinG: reply.totals.proteinG,
             carbsG: reply.totals.carbsG, fatG: reply.totals.fatG, source: .photo, slot: photo.slot)
         do {
-            try environment.store.logMeal(meal)
+            try environment.logMeal(meal)
             environment.changed()
             router.show(.eat)
         } catch {

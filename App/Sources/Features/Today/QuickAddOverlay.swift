@@ -92,7 +92,7 @@ struct QuickAddOverlay: View {
 
     /// One tap: the same meal, now, on today.
     private func logAgain(_ meal: Meal) {
-        guard (try? environment.store.logMeal(meal.again(day: environment.today))) != nil else { return }
+        guard (try? environment.logMeal(meal.again(day: environment.today))) != nil else { return }
         environment.changed()
         router.show(.eat)
     }

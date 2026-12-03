@@ -241,6 +241,30 @@ public enum ChangePolicy {
             }
             return autonomy.swaps ? apply() : propose("Swaps ask first in your settings.")
 
+        case .addExercise(let session, let exercise, let sets, let repMin, let repMax, let position):
+            if !Limits.setsRange.contains(sets) {
+                return refuse("\(sets) sets is outside \(Limits.setsRange.lowerBound) to \(Limits.setsRange.upperBound).")
+            }
+            if !Limits.repsRange.contains(repMin) || !Limits.repsRange.contains(repMax) || repMin > repMax {
+                let range = "\(Limits.repsRange.lowerBound) to \(Limits.repsRange.upperBound)"
+                return refuse("\(repMin)-\(repMax) reps isn't a rep range from \(range).")
+            }
+            if let position, position < 1 { return refuse("Position \(position) isn't a place in the session.") }
+            if let sessions = c.sessions, !sessions.contains(session.lowercased()) { return refuse("\"\(session)\" isn't in the plan.") }
+            if exercise.trimmingCharacters(in: .whitespaces).isEmpty { return refuse("No exercise named.") }
+            return autonomy.swaps ? apply() : propose("Adding and removing exercises asks first in your settings.")
+
+        case .removeExercise(let session, let exercise):
+            if let sessions = c.sessions, !sessions.contains(session.lowercased()) { return refuse("\"\(session)\" isn't in the plan.") }
+            if exercise.trimmingCharacters(in: .whitespaces).isEmpty { return refuse("No exercise named.") }
+            return autonomy.swaps ? apply() : propose("Adding and removing exercises asks first in your settings.")
+
+        case .reorderExercises(let session, let order):
+            if let sessions = c.sessions, !sessions.contains(session.lowercased()) { return refuse("\"\(session)\" isn't in the plan.") }
+            if order.count < 2 { return refuse("A new order needs at least two exercises.") }
+            if Set(order.map { $0.lowercased() }).count != order.count { return refuse("The new order names an exercise twice.") }
+            return apply("Only the order changes, and Undo puts it back.")
+
         case .moveSession(let session, let toDay, _):
             guard Limits.weekdays.contains(where: { $0.lowercased() == toDay.lowercased() }) else {
                 return refuse("\"\(toDay)\" isn't a day of the week.")

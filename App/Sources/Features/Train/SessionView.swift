@@ -12,18 +12,22 @@ struct SessionView: View {
     @Environment(AppEnvironment.self) private var environment
     /// A logged set being changed.
     @State private var editing: SetEdit?
-    /// The exercise row swiped open, if any.
-    @State private var openLine: UUID?
-    /// Exercises whose logged sets are open as bars.
+    /// The row swiped open, if any: one at a time across planned exercises, logs, logged exercises and logged sets.
+    @State private var openRow: UUID?
+    /// Logged exercises open as bars, by workout and exercise (`groupKey`).
     @State private var openGroups: Set<String> = []
-    /// The logged set swiped open, if any.
-    @State private var openSet: UUID?
     /// Older logged workouts opened from their summary row, and how many workouts are listed.
     @State private var openWorkouts: Set<UUID> = []
     @State private var shownWorkouts = 5
-    /// The set just deleted, while Undo is offered.
-    @State private var undoSet: UUID?
+    /// What was just deleted (a set, an exercise or a whole log), while Undo is offered.
+    @State private var deleted: Deleted?
     @State private var undoTask: Task<Void, Never>?
+
+    private struct Deleted {
+        var title: String
+        /// Exactly the sets that changed, so Undo never brings back one deleted earlier.
+        var ids: [UUID]
+    }
 
     var body: some View {
         let today = environment.today
@@ -52,8 +56,8 @@ struct SessionView: View {
                         HairlineStack {
                             ForEach(session.lines) { line in
                                 Button {
-                                    if openLine != nil {
-                                        withAnimation(.snappy(duration: 0.25)) { openLine = nil }
+                                    if openRow != nil {
+                                        withAnimation(.snappy(duration: 0.25)) { openRow = nil }
                                     } else {
                                         router.push(.exercise(line.exerciseID))
                                     }
@@ -61,7 +65,7 @@ struct SessionView: View {
                                     row(line)
                                 }
                                 .buttonStyle(.plain)
-                                .swipeToDelete(id: line.id, openID: $openLine) {
+                                .swipeToDelete(id: line.id, openID: $openRow) {
                                     try? environment.store.removePlannedExercise(sessionID: sessionID, exerciseID: line.exerciseID)
                                     environment.changed()
                                 }
@@ -75,11 +79,8 @@ struct SessionView: View {
                 }
                 .scrollIndicators(.hidden)
                 .onScrollPhaseChange { _, phase in
-                    guard phase == .interacting, openLine != nil || openSet != nil else { return }
-                    withAnimation(.snappy(duration: 0.25)) {
-                        openLine = nil
-                        openSet = nil
-                    }
+                    guard phase == .interacting, openRow != nil else { return }
+                    withAnimation(.snappy(duration: 0.25)) { openRow = nil }
                 }
                 PrimaryButton(
                     title: session.done ? "Do It Again" : session.day == today ? "Start" : "Start It Now",
@@ -98,7 +99,7 @@ struct SessionView: View {
         }
         .azScreen()
         .overlay(alignment: .bottom) {
-            if undoSet != nil { undoPill.transition(.move(edge: .bottom).combined(with: .opacity)) }
+            if let deleted { undoPill(deleted).transition(.move(edge: .bottom).combined(with: .opacity)) }
         }
         .sheet(item: $editing) { edit in
             EditSetSheet(edit: edit) { environment.changed() }
@@ -144,6 +145,7 @@ struct SessionView: View {
     private func olderRow(_ workout: Workout, _ sets: [LoggedSet], withTime: Bool) -> some View {
         let best = LoggedSetSummary.bestSet(sets)
         return Button {
+            if closeOpenRow() { return }
             withAnimation(.snappy(duration: 0.3)) { _ = openWorkouts.insert(workout.id) }
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -164,6 +166,40 @@ struct SessionView: View {
         }
         .buttonStyle(.plain)
         .accessibilityHint("Shows the sets")
+        .swipeActions(id: workout.id, openID: $openRow, fullSwipe: false, logActions(workout, sets))
+    }
+
+    /// Edit opens the log with every exercise as bars; Delete takes out every set of it (Undo brings back those).
+    /// No full swipe: it could wipe an hour of logging.
+    private func logActions(_ workout: Workout, _ sets: [LoggedSet]) -> [SwipeAction] {
+        [
+            SwipeAction(title: "Edit", systemImage: "pencil") {
+                withAnimation(.snappy(duration: 0.3)) {
+                    openWorkouts.insert(workout.id)
+                    openGroups.formUnion(sets.map { groupKey(workout, $0.exerciseID) })
+                }
+            },
+            SwipeAction(title: "Delete", systemImage: "trash", destructive: true) {
+                discard(title: "Workout") { try $0.discardSets(in: workout.id) }
+            },
+        ]
+    }
+
+    private func groupKey(_ workout: Workout, _ exerciseID: String) -> String { "\(workout.id.uuidString)|\(exerciseID)" }
+
+    /// Closes a swiped-open row instead of acting on a tap. True when one was open.
+    private func closeOpenRow() -> Bool {
+        guard openRow != nil else { return false }
+        withAnimation(.snappy(duration: 0.25)) { openRow = nil }
+        return true
+    }
+
+    /// A logged exercise's swipe id: its first set's id with one byte changed, so it never matches a set bar's.
+    private func groupID(_ group: LoggedSetSummary) -> UUID {
+        guard let first = group.sets.first?.id else { return UUID() }
+        var bytes = first.uuid
+        bytes.15 ^= 0xFF
+        return UUID(uuid: bytes)
     }
 
     /// What was lifted in one workout, one block per exercise. Tap a block to open its sets as bars, swipe a set to
@@ -173,47 +209,84 @@ struct SessionView: View {
         let groups = LoggedSetSummary.group(sets, previous: previous)
         return VStack(alignment: .leading, spacing: 0) {
             Button {
+                if closeOpenRow() { return }
                 if collapsible { withAnimation(.snappy(duration: 0.3)) { _ = openWorkouts.remove(workout.id) } }
             } label: {
                 SectionHeader(title: "Logged \(logTitle(workout, withTime: withTime))", note: lengthNote(workout))
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .disabled(!collapsible)
+            .swipeActions(id: workout.id, openID: $openRow, fullSwipe: false, logActions(workout, sets))
             Text("Swipe to Edit · Darker = Fewer Reps Left").font(.az(12.5)).foregroundStyle(AZColor.muted).padding(.top, 2)
             HairlineStack {
-                ForEach(groups) { group in loggedGroup(group) }
+                ForEach(groups) { group in loggedGroup(group, in: workout) }
             }
             .padding(.top, 4)
         }
         .transition(.opacity)
     }
 
-    private func loggedGroup(_ group: LoggedSetSummary) -> some View {
+    private func loggedGroup(_ group: LoggedSetSummary, in workout: Workout) -> some View {
         let name = Library.standard.exercise(group.exerciseID)?.name ?? group.exerciseID
-        let open = openGroups.contains(group.exerciseID)
+        let key = groupKey(workout, group.exerciseID)
+        let open = openGroups.contains(key)
         return VStack(alignment: .leading, spacing: 10) {
-            Button {
-                withAnimation(.snappy(duration: 0.3)) {
-                    if open { openGroups.remove(group.exerciseID) } else { openGroups.insert(group.exerciseID) }
-                }
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(name).font(.az(16, .semibold)).lineLimit(1)
-                    Spacer(minLength: 8)
-                    VStack(alignment: .trailing, spacing: 1) {
-                        Text("Best \(loadNumber(group.best.loadKg)) × \(group.best.reps)").font(.az(14, .bold))
-                        if let change = group.changeKg { Text(changeText(change)).font(.az(13)).foregroundStyle(AZColor.muted) }
+            // The block's header (and its chips while closed) swipes as a block. Open, only the header does, and each
+            // bar keeps its own swipe.
+            VStack(alignment: .leading, spacing: 10) {
+                Button {
+                    if closeOpenRow() { return }
+                    withAnimation(.snappy(duration: 0.3)) {
+                        if open { openGroups.remove(key) } else { openGroups.insert(key) }
                     }
-                    .monospacedDigit()
-                    Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(AZColor.faint)
-                        .rotationEffect(.degrees(open ? 180 : 0))
+                } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(name).font(.az(16, .semibold)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text("Best \(loadNumber(group.best.loadKg)) × \(group.best.reps)").font(.az(14, .bold))
+                            if let change = group.changeKg { Text(changeText(change)).font(.az(13)).foregroundStyle(AZColor.muted) }
+                        }
+                        .monospacedDigit()
+                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(AZColor.faint)
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                    .contentShape(.rect)
                 }
-                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .accessibilityValue(open ? "Expanded" : "Collapsed")
+                .accessibilityHint(open ? "Hides the sets" : "Shows the sets")
+                if !open {
+                    ChipFlow(spacing: 6) {
+                        ForEach(group.sets) { set in
+                            Text("\(loadNumber(set.loadKg)) × \(set.reps)")
+                                .font(.az(13.5, .semibold)).monospacedDigit()
+                                .foregroundStyle(effortInk(set.rir))
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(effortFill(set.rir), in: .rect(cornerRadius: 9, style: .continuous))
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(setLabel(set, number: (group.sets.firstIndex(of: set) ?? 0) + 1))
+                        }
+                    }
+                    .transition(.opacity)
+                }
             }
-            .buttonStyle(.plain)
-            .accessibilityValue(open ? "Expanded" : "Collapsed")
-            .accessibilityHint(open ? "Hides the sets" : "Shows the sets")
+            .swipeActions(
+                id: groupID(group), openID: $openRow,
+                [
+                    SwipeAction(title: "Edit", systemImage: "pencil") {
+                        // One set goes straight to its editor; more open as bars, each ready to edit.
+                        if group.sets.count == 1, let only = group.sets.first {
+                            editing = SetEdit(set: only, number: 1, exercise: name)
+                        } else {
+                            withAnimation(.snappy(duration: 0.3)) { _ = openGroups.insert(key) }
+                        }
+                    },
+                    SwipeAction(title: "Delete", systemImage: "trash", destructive: true) {
+                        discard(title: name) { try $0.discardSets(in: workout.id, exerciseID: group.exerciseID) }
+                    },
+                ]
+            )
             if open {
                 VStack(spacing: 6) {
                     ForEach(Array(group.sets.enumerated()), id: \.element.id) { index, set in
@@ -222,19 +295,6 @@ struct SessionView: View {
                     }
                 }
                 .transition(.opacity.combined(with: .move(edge: .top)))
-            } else {
-                ChipFlow(spacing: 6) {
-                    ForEach(group.sets) { set in
-                        Text("\(loadNumber(set.loadKg)) × \(set.reps)")
-                            .font(.az(13.5, .semibold)).monospacedDigit()
-                            .foregroundStyle(effortInk(set.rir))
-                            .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(effortFill(set.rir), in: .rect(cornerRadius: 9, style: .continuous))
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(setLabel(set, number: (group.sets.firstIndex(of: set) ?? 0) + 1))
-                    }
-                }
-                .transition(.opacity)
             }
         }
         .padding(.vertical, 14)
@@ -257,47 +317,52 @@ struct SessionView: View {
         }
         .frame(minHeight: 44)
         .contentShape(.rect)
-        .onTapGesture { if openSet != nil { withAnimation(.snappy(duration: 0.25)) { openSet = nil } } }
+        .onTapGesture { _ = closeOpenRow() }
         .swipeActions(
-            id: set.id, openID: $openSet,
+            id: set.id, openID: $openRow,
             [
                 SwipeAction(title: "Edit", systemImage: "pencil") {
                     editing = SetEdit(set: set, number: number, exercise: name)
                 },
-                SwipeAction(title: "Delete", systemImage: "trash", destructive: true) { discard(set) },
+                SwipeAction(title: "Delete", systemImage: "trash", destructive: true) {
+                    discard(title: "Set") {
+                        try $0.discardSet(set.id)
+                        return [set.id]
+                    }
+                },
             ]
         )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(setLabel(set, number: number))
     }
 
-    /// Deletes a set as a status and offers Undo for a few seconds.
-    private func discard(_ set: LoggedSet) {
-        try? environment.store.discardSet(set.id)
+    /// Deletes sets as a status (one transaction; the rows stay) and offers Undo for a few seconds. "Lat Pulldown Deleted".
+    private func discard(title: String, _ delete: (AZStore) throws -> [UUID]) {
+        guard let ids = try? delete(environment.store), !ids.isEmpty else { return }
         withAnimation(.snappy(duration: 0.3)) { environment.changed() }
-        withAnimation(.snappy(duration: 0.25)) { undoSet = set.id }
+        withAnimation(.snappy(duration: 0.25)) { deleted = Deleted(title: title, ids: ids) }
         undoTask?.cancel()
         undoTask = Task {
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy(duration: 0.25)) { undoSet = nil }
+            withAnimation(.snappy(duration: 0.25)) { deleted = nil }
         }
     }
 
     private func undoDiscard() {
-        guard let id = undoSet else { return }
+        guard let deleted else { return }
         undoTask?.cancel()
-        try? environment.store.restoreSet(id)
+        try? environment.store.restoreSets(deleted.ids)
         withAnimation(.snappy(duration: 0.3)) {
-            undoSet = nil
+            self.deleted = nil
             environment.changed()
         }
     }
 
-    /// "Set Deleted · Undo", at the bottom of the screen.
-    private var undoPill: some View {
+    /// "Lat Pulldown Deleted · Undo", at the bottom of the screen.
+    private func undoPill(_ deleted: Deleted) -> some View {
         HStack(spacing: 14) {
-            Text("Set Deleted").font(.az(14.5, .semibold))
+            Text("\(deleted.title) Deleted").font(.az(14.5, .semibold)).lineLimit(1)
             Button(action: undoDiscard) {
                 Text("Undo").font(.az(14.5, .bold)).underline()
                     .frame(minHeight: 44)
@@ -307,7 +372,8 @@ struct SessionView: View {
         }
         .foregroundStyle(AZColor.buttonInk)
         .padding(.horizontal, 18)
-        .background(AZColor.ink, in: .rect(cornerRadius: 14, style: .continuous))
+        .background(AZColor.button, in: .rect(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, AZSpacing.gutter)
         .padding(.bottom, 84)
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Undo", undoDiscard)

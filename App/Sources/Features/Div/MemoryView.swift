@@ -11,6 +11,7 @@ struct MemoryView: View {
     @State private var problem: String?
     @State private var confirmRepair = false
     @State private var showLogOut = false
+    @AppStorage(AppEnvironment.logFoodTimesKey) private var logFoodTimes = true
 
     private var lock: some View {
         Image(systemName: "lock")
@@ -52,6 +53,14 @@ struct MemoryView: View {
                     if let problem {
                         Text(problem).font(.az(14)).foregroundStyle(AZColor.muted).padding(.top, 8)
                     }
+
+                    SectionLabel(text: "Food").padding(.top, 26)
+                    HairlineStack {
+                        item("Log Food Times", logFoodTimes ? "New foods keep the time you ate them" : "New foods have no time") {
+                            SquareToggle(isOn: $logFoodTimes, label: "Log Food Times")
+                        }
+                    }
+                    .padding(.top, 2)
 
                     SectionLabel(text: "Your Mac").padding(.top, 26)
                     HairlineStack {

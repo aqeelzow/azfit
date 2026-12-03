@@ -268,97 +268,196 @@ struct SwipeAction {
 }
 
 /// Swipe a row left to reveal rounded action buttons, like the iOS list. A full swipe runs the last action when it is
-/// destructive. `openID` is shared by the rows of a list so only one is open at a time; set it to nil to close them all.
+/// destructive (unless `fullSwipe` is off). `openID` is shared by the rows of a list so only one is open at a time; set it
+/// to nil to close them all.
+///
+/// The buttons live in the row's background, so they never change its layout, and every offset and width is capped at the
+/// row's own width. The row may slide out over the page gutter (the clip is wider than the row, not the layout). The drag is
+/// a `UIPanGestureRecognizer` that only begins for a mostly horizontal drag to the left (or any horizontal drag while open),
+/// and makes the enclosing scroll views wait for it, so a swipe on a row doesn't also page the day or scroll the page.
 private struct SwipeActions: ViewModifier {
     let id: UUID
     @Binding var openID: UUID?
     let actions: [SwipeAction]
+    let fullSwipe: Bool
 
     @State private var drag: CGFloat = 0
-    @State private var horizontal: Bool?
+    @State private var size: CGSize = .zero
+    /// Set while a destructive action runs: the row slides out, then collapses, then the action removes it.
+    @State private var leaving = false
+    @State private var pinnedHeight: CGFloat?
     private let buttonWidth: CGFloat = 68
     private let gap: CGFloat = 6
 
-    private var reveal: CGFloat { CGFloat(actions.count) * (buttonWidth + gap) + gap }
-    private var offset: CGFloat { openID == id ? min(drag - reveal, 0) : min(drag, 0) }
-    private var fullSwipe: CGFloat { -(reveal + 90) }
-    private var fullSwipeDeletes: Bool { actions.last?.destructive == true }
+    private var width: CGFloat { max(size.width, 0) }
+    private var reveal: CGFloat { min(CGFloat(actions.count) * (buttonWidth + gap) + gap, width) }
+    private var isOpen: Bool { openID == id }
+    private var fullSwipeDistance: CGFloat { reveal + 90 }
+    private var fullSwipeDeletes: Bool { fullSwipe && actions.last?.destructive == true }
+    /// How far the row is moved left, 0 to the row's width.
+    private var shift: CGFloat {
+        if leaving { return width }
+        let raw = (isOpen ? reveal : 0) - drag
+        return min(max(raw, 0), fullSwipeDeletes ? width : reveal)
+    }
 
     func body(content: Content) -> some View {
-        ZStack(alignment: .trailing) {
-            HStack(spacing: gap) {
-                ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-                    let isLast = index == actions.count - 1
-                    Button {
-                        run(action)
-                    } label: {
-                        VStack(spacing: 2) {
-                            Image(systemName: action.systemImage).font(.system(size: 15, weight: .semibold))
-                            Text(action.title).font(.az(12, .bold))
-                        }
-                        .lineLimit(1)
-                        .foregroundStyle(action.destructive ? Color.white : AZColor.ink)
-                        .frame(width: buttonWidth + (isLast ? max(-offset - reveal, 0) : 0))
-                        .frame(maxHeight: .infinity)
-                        .background(
-                            action.destructive ? Color.red : AZColor.fill, in: .rect(cornerRadius: 14, style: .continuous))
-                    }
-                    .buttonStyle(.plain)
-                }
+        content
+            .background(AZColor.background)
+            .offset(x: -shift)
+            .animation(.snappy(duration: 0.25), value: isOpen)
+            .background(alignment: .trailing) { buttons }
+            .mask { Rectangle().padding(.horizontal, -AZSpacing.gutter) }
+            .frame(height: pinnedHeight)
+            .opacity(pinnedHeight == 0 ? 0 : 1)
+            .onGeometryChange(for: CGSize.self) {
+                $0.size
+            } action: {
+                size = $0
             }
-            .padding(.vertical, 1)
-            .padding(.trailing, gap)
-            .frame(width: max(-offset, 0), alignment: .trailing)
-            .clipped()
-            .opacity(offset < 0 ? 1 : 0)
-            .accessibilityHidden(true)
-            content
-                .background(AZColor.background)
-                .offset(x: offset)
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 12)
-                        .onChanged { value in
-                            if horizontal == nil { horizontal = abs(value.translation.width) > abs(value.translation.height) }
-                            guard horizontal == true else { return }
-                            drag = value.translation.width
-                        }
-                        .onEnded { value in
-                            defer { horizontal = nil }
-                            guard horizontal == true else { return }
-                            let total = (openID == id ? -reveal : 0) + value.translation.width
-                            withAnimation(.snappy(duration: 0.25)) {
-                                if total < fullSwipe, fullSwipeDeletes, let last = actions.last {
-                                    drag = 0
-                                    run(last)
-                                } else {
-                                    openID = total < -reveal / 2 ? id : nil
-                                    drag = 0
-                                }
-                            }
-                        }
-                )
+            #if os(iOS)
+        .gesture(
+            RowPan(
+                isOpen: isOpen,
+                onChange: { drag = $0 },
+                onEnd: { translation, velocity in settle(translation, velocity) },
+                onCancel: { withAnimation(.snappy(duration: 0.25)) { drag = 0 } })
+        )
+            #endif
+            .allowsHitTesting(!leaving)
+            .modifier(NamedActions(actions: actions))
+    }
+
+    private var buttons: some View {
+        let shown = min(shift, width)
+        return HStack(spacing: gap) {
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                let isLast = index == actions.count - 1
+                Button {
+                    run(action)
+                } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: action.systemImage).font(.system(size: 15, weight: .semibold))
+                        Text(action.title).font(.az(12, .bold))
+                    }
+                    .lineLimit(1)
+                    .foregroundStyle(action.destructive ? Color.white : AZColor.ink)
+                    .frame(width: min(buttonWidth + (isLast ? max(shown - reveal, 0) : 0), width))
+                    .frame(maxHeight: .infinity)
+                    .background(
+                        action.destructive ? Color.red : AZColor.fill, in: .rect(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
         }
+        .padding(.vertical, 1)
+        .padding(.trailing, gap)
+        .frame(width: shown, alignment: .trailing)
         .clipped()
-        .modifier(NamedActions(actions: actions))
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .opacity(shown > 0 ? 1 : 0)
+        .accessibilityHidden(true)
+    }
+
+    private func settle(_ translation: CGFloat, _ velocity: CGFloat) {
+        // Opening counts a little of the fling. Deleting only counts how far the row was dragged, so a quick flick opens
+        // the actions and never deletes.
+        let dragged = (isOpen ? reveal : 0) - translation
+        let total = dragged - velocity * 0.12
+        withAnimation(.snappy(duration: 0.25)) {
+            if fullSwipeDeletes, dragged > fullSwipeDistance, let last = actions.last {
+                drag = 0
+                run(last)
+            } else {
+                openID = total > reveal / 2 ? id : nil
+                drag = 0
+            }
+        }
     }
 
     private func run(_ action: SwipeAction) {
-        if action.destructive {
-            withAnimation(.easeOut(duration: 0.2)) {
+        guard action.destructive else {
+            withAnimation(.snappy(duration: 0.25)) {
                 openID = nil
-                drag = -1000
-            }
-            Task {
-                try? await Task.sleep(for: .milliseconds(200))
-                action.action()
                 drag = 0
             }
-        } else {
-            withAnimation(.snappy(duration: 0.25)) { openID = nil }
             action.action()
+            return
+        }
+        pinnedHeight = size.height
+        withAnimation(.easeOut(duration: 0.2)) {
+            leaving = true
+            openID = nil
+            drag = 0
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            withAnimation(.easeInOut(duration: 0.22)) { pinnedHeight = 0 }
+            try? await Task.sleep(for: .milliseconds(220))
+            action.action()
+            // If the action left the row in place, it comes back closed.
+            try? await Task.sleep(for: .milliseconds(120))
+            withAnimation(.snappy(duration: 0.25)) {
+                leaving = false
+                pinnedHeight = nil
+            }
         }
     }
 }
+
+#if os(iOS)
+/// The row's horizontal drag, as a pan recognizer so it can decide whether to begin and make scroll views wait for it.
+private struct RowPan: UIGestureRecognizerRepresentable {
+    var isOpen: Bool
+    var onChange: (CGFloat) -> Void
+    var onEnd: (CGFloat, CGFloat) -> Void
+    var onCancel: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.delegate = context.coordinator
+        pan.maximumNumberOfTouches = 1
+        return pan
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        context.coordinator.isOpen = isOpen
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        let x = recognizer.translation(in: recognizer.view).x
+        switch recognizer.state {
+        case .began, .changed: onChange(x)
+        case .ended: onEnd(x, recognizer.velocity(in: recognizer.view).x)
+        case .cancelled, .failed: onCancel()
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var isOpen = false
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            let translation = pan.translation(in: pan.view)
+            // Mostly horizontal, by where the finger has gone and where it is headed.
+            guard abs(velocity.x) > abs(velocity.y) * 1.5, abs(translation.x) >= abs(translation.y) else { return false }
+            return isOpen || velocity.x < 0
+        }
+
+        /// Scroll views around the row (the day pager, the page) wait for the row's drag to fail before they begin.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard let scroll = other.view as? UIScrollView, other === scroll.panGestureRecognizer,
+                let row = gestureRecognizer.view, row.isDescendant(of: scroll)
+            else { return false }
+            return true
+        }
+    }
+}
+#endif
 
 /// VoiceOver actions for each swipe action.
 private struct NamedActions: ViewModifier {
@@ -373,8 +472,9 @@ private struct NamedActions: ViewModifier {
 
 extension View {
     /// Swipe-left actions for a row that isn't in a `List`. See `SwipeActions`.
-    func swipeActions(id: UUID, openID: Binding<UUID?>, _ actions: [SwipeAction]) -> some View {
-        modifier(SwipeActions(id: id, openID: openID, actions: actions))
+    /// `fullSwipe` off keeps a long swipe from running the last action (for things that hold a lot of logging).
+    func swipeActions(id: UUID, openID: Binding<UUID?>, fullSwipe: Bool = true, _ actions: [SwipeAction]) -> some View {
+        modifier(SwipeActions(id: id, openID: openID, actions: actions, fullSwipe: fullSwipe))
     }
 
     /// Swipe-to-delete for a row that isn't in a `List`: one rounded red Delete.

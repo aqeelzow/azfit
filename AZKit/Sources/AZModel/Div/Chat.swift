@@ -196,7 +196,8 @@ public struct DivData: Codable, Sendable, Equatable {
     public struct Meal: Codable, Sendable, Equatable {
         /// The meal's id, for `rename_meal`. Nil in older data.
         public var id: String? = nil
-        public var time: String
+        /// "HH:mm". Nil when the person didn't log a time for it: Div must not guess one.
+        public var time: String?
         public var name: String
         public var kcal: Double
         public var proteinG: Double

@@ -147,7 +147,7 @@ struct DescribeMealView: View {
             carbsG: totals.carbsG,
             fatG: totals.fatG, source: .typed, slot: slot)
         do {
-            try environment.store.logMeal(meal)
+            try environment.logMeal(meal)
             environment.changed()
             router.show(.eat)
         } catch {

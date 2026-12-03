@@ -67,8 +67,10 @@ extension AZStore {
     // MARK: Food
 
     /// The name is saved in Title Case (photo estimates, barcodes, described and typed foods all come through here).
-    public func logMeal(_ meal: Meal) throws {
+    /// `hasTime` says whether the new food keeps a time of day (the phone's "Log Food Times"); nil leaves the meal as it is.
+    public func logMeal(_ meal: Meal, hasTime: Bool? = nil) throws {
         var meal = meal
+        if let hasTime { meal.hasTime = hasTime }
         meal.name = FoodName.title(meal.name)
         try save(meal)
     }

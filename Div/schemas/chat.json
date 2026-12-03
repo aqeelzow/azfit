@@ -251,6 +251,140 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "add_exercise"
+              },
+              "session": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "exercise": {
+                "type": "string",
+                "description": "A library name, from search_exercises, or one added by add_custom_exercise earlier in the list."
+              },
+              "sets": {
+                "type": "integer",
+                "description": "1 to 10."
+              },
+              "rep_min": {
+                "type": "integer",
+                "description": "1 to 30."
+              },
+              "rep_max": {
+                "type": "integer",
+                "description": "1 to 30, at least rep_min."
+              },
+              "position": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "description": "Where it goes in the session, counting from 1. Null puts it last."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "session",
+              "exercise",
+              "sets",
+              "rep_min",
+              "rep_max",
+              "position",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "remove_exercise"
+              },
+              "session": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "exercise": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "session",
+              "exercise",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "reorder_exercises"
+              },
+              "session": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "order": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Every exercise in the session, exactly as named in the plan, in the new order."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "session",
+              "order",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "move_session"
               },
               "session": {

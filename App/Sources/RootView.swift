@@ -39,10 +39,10 @@ struct MainView: View {
     var body: some View {
         NavigationStack(path: $router.path) {
             TabView(selection: tabSelection) {
-                Tab("Home", systemImage: "house", value: TabSelection.tab(.home)) { HomeView().modifier(WorkoutStrip()) }
-                Tab("Train", systemImage: "dumbbell", value: TabSelection.tab(.train)) { TrainView().modifier(WorkoutStrip()) }
-                Tab("Eat", systemImage: "fork.knife", value: TabSelection.tab(.eat)) { EatView().modifier(WorkoutStrip()) }
-                Tab("Body", systemImage: "person", value: TabSelection.tab(.body)) { BodyView().modifier(WorkoutStrip()) }
+                Tab("Home", systemImage: "house", value: TabSelection.tab(.home)) { HomeView().tabPage() }
+                Tab("Train", systemImage: "dumbbell", value: TabSelection.tab(.train)) { TrainView().tabPage() }
+                Tab("Eat", systemImage: "fork.knife", value: TabSelection.tab(.eat)) { EatView().tabPage() }
+                Tab("Body", systemImage: "person", value: TabSelection.tab(.body)) { BodyView().tabPage() }
                 // The search role makes the system draw this as its own glass button beside the bar.
                 Tab("Quick Add", systemImage: router.isQuickAddOpen ? "xmark" : "plus", value: TabSelection.quickAdd, role: .search) {
                     Color.clear
@@ -132,6 +132,14 @@ struct MainView: View {
 
 #Preview("Main") {
     MainView(router: Router()).environment(AppEnvironment.preview())
+}
+
+extension View {
+    /// A tab's content: the workout strip on top, and the design background full bleed (the system tab view's own is pure
+    /// black, which would show every row as a box). The glass tab bar floats over it as before.
+    fileprivate func tabPage() -> some View {
+        modifier(WorkoutStrip()).background(AZColor.background.ignoresSafeArea())
+    }
 }
 
 /// The workout still running, as a strip under the status bar on every screen, reserving its own space (a top safe area inset) so

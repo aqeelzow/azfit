@@ -110,6 +110,9 @@ struct DivLogView: View {
         case .renameMeal: "fork.knife"
         case .addCustomExercise: "plus"
         case .swapExercise: "arrow.left.arrow.right"
+        case .addExercise: "plus"
+        case .removeExercise: "minus"
+        case .reorderExercises: "arrow.up.arrow.down"
         case .moveSession: "calendar"
         case .scheduleDeload: "arrow.down.right"
         }

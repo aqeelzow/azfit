@@ -168,7 +168,7 @@ struct FoodDetailView: View {
         var named = meal
         named.name = "\(food.displayName), \(food.amountLabel(value, unit))"
         do {
-            try environment.store.logMeal(named)
+            try environment.logMeal(named)
             environment.changed()
             router.show(.eat)
         } catch {

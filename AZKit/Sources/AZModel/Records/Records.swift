@@ -313,12 +313,15 @@ public struct Meal: Codable, Sendable, Equatable, Identifiable {
     public var slot: Slot?
     /// Micronutrients from the food's label, keyed by `Micronutrient.rawValue`. Nil when unknown (typed, photo).
     public var micros: [String: Double]?
+    /// Whether the person logged a time of day for it (D-052). When false, `at` still orders the day and syncs, but it
+    /// is a stand-in: nothing shows it, and Div is never told it.
+    public var hasTime: Bool
 
     public init(
         id: UUID = UUID(), day: String, at: Date = .now, name: String, kcal: Double, kcalLow: Double? = nil,
         kcalHigh: Double? = nil, proteinG: Double, carbsG: Double, fatG: Double, source: Source, barcode: String? = nil,
         isFavorite: Bool = false, removed: Bool = false, slot: Slot? = nil,
-        micros: [String: Double]? = nil
+        micros: [String: Double]? = nil, hasTime: Bool = true
     ) {
         self.id = id
         self.day = day
@@ -336,6 +339,29 @@ public struct Meal: Codable, Sendable, Equatable, Identifiable {
         self.removed = removed
         self.slot = slot
         self.micros = micros
+        self.hasTime = hasTime
+    }
+
+    /// Older peers don't send `hasTime`: a food from one has a time.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        day = try c.decode(String.self, forKey: .day)
+        at = try c.decode(Date.self, forKey: .at)
+        name = try c.decode(String.self, forKey: .name)
+        kcal = try c.decode(Double.self, forKey: .kcal)
+        kcalLow = try c.decodeIfPresent(Double.self, forKey: .kcalLow)
+        kcalHigh = try c.decodeIfPresent(Double.self, forKey: .kcalHigh)
+        proteinG = try c.decode(Double.self, forKey: .proteinG)
+        carbsG = try c.decode(Double.self, forKey: .carbsG)
+        fatG = try c.decode(Double.self, forKey: .fatG)
+        source = try c.decode(Source.self, forKey: .source)
+        barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        isFavorite = try c.decode(Bool.self, forKey: .isFavorite)
+        removed = try c.decode(Bool.self, forKey: .removed)
+        slot = try c.decodeIfPresent(Slot.self, forKey: .slot)
+        micros = try c.decodeIfPresent([String: Double].self, forKey: .micros)
+        hasTime = try c.decodeIfPresent(Bool.self, forKey: .hasTime) ?? true
     }
 }
 
@@ -373,6 +399,17 @@ extension Meal {
         Meal(
             day: day, at: at, name: name, kcal: kcal, kcalLow: kcalLow, kcalHigh: kcalHigh, proteinG: proteinG, carbsG: carbsG,
             fatG: fatG, source: .favorite, slot: slot ?? .at(at), micros: micros)
+    }
+
+    /// The row's second line: the time (only when one was logged) and a photo estimate's margin, joined by " · ".
+    /// Empty when there is neither, so no stray separator.
+    public func detail(time: (Date) -> String) -> String {
+        var parts: [String] = []
+        if hasTime { parts.append(time(at)) }
+        if let kcalLow, let kcalHigh, kcal > 0 {
+            parts.append("estimate ±\(Int(((kcalHigh - kcalLow) / 2 / kcal * 100).rounded()))%")
+        }
+        return parts.joined(separator: " · ")
     }
 }
 

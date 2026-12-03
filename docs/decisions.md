@@ -315,6 +315,19 @@ Every cold launch: the accent colour grows from the middle as a rounded square (
 - **Typing.** An explicit "ml" or "L" always wins. A bare number of 20 or less is litres ("1.5" is 1500 ml); a larger bare number is millilitres ("250"). Text that isn't a number, or is over 10 L, is not accepted and can't be saved.
 - **Take back.** The minus button removes the latest addition (marked removed, never deleted); if a subtraction was already logged, the rest of that addition stays so the total doesn't jump.
 
+### D-052 A food can be logged without a time
+**Accepted** (2026-12-03). Extends D-051's Eat screen and the sync rules of D-049.
+- **Stored.** `meal.has_time` (INTEGER, default 1; migration v13). `at` stays for ordering, the slot and sync, and is a stand-in when there is no time. A food from an older peer decodes as having a time. Like the reps-left target (D-049), a food with a time is sent without the column and a row that arrives without it has a time, so a peer on an older build keeps syncing until a food without a time exists; after that, update the phone and the Mac together.
+- **Setting.** "Log Food Times" under Food in What Div knows (the Div screen, also reached by Settings on the calorie target), on by default, phone only. It applies at one point, `AppEnvironment.logMeal`, which every way of logging a new food goes through (search, barcode, typed, photo, voice, quick add, Log Again). The edit sheet has its own "Log Time" switch per food.
+- **Shown.** A row without a time shows only its estimate text, with no separator. Div's `get_food_log` leaves `time` out for it, so Div never reads a made-up time.
+- **Deleting logs.** A log, an exercise or a set in Train's logged section is deleted as `discarded` (never a row delete) in one transaction, and Undo restores exactly the sets that call changed. A finished workout whose sets were all deleted no longer marks its session done, and Div's data leaves it out. Deleting a whole log never runs on a full swipe.
+
+### D-053 Div can add, remove and reorder a session's exercises in chat
+**Accepted** (2026-12-03). Until now chat could only swap one exercise for another.
+- **Changes.** `add_exercise` (session, exercise, sets, rep range, optional 1-based position), `remove_exercise` (session, exercise) and `reorder_exercises` (session, every exercise in the new order). Chat only; the weekly review keeps its list.
+- **Policy.** Add and remove follow the swaps setting: they apply when it is on, otherwise ask. Reorder applies. Sets 1 to 10 and reps 1 to 30 as for `set_prescription`. A session name that isn't in the plan is refused.
+- **Store.** Positions stay 0-based and contiguous. An add needs a library exercise (so `add_custom_exercise` goes first) and is refused if the session already has it. A remove also matches an exercise that was swapped out, and is refused for a session's last exercise. A reorder must name exactly the session's exercises. Several sessions with the same name are all changed. Undo restores the changed rows and deletes an added one. Logged sets point at library exercise IDs, not plan rows, so history is untouched.
+
 ## Open questions
 
 1. Bridge distribution: notarized download, or Mac App Store (sandboxing conflicts with running `claude`, so probably download).

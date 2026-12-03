@@ -75,6 +75,10 @@ func describe(_ change: PlanChange) -> String {
     case .addCustomExercise(let name, let muscles, let equipment):
         "custom exercise \(name) (\(muscles.joined(separator: ", ")); \(equipment))"
     case .swapExercise(let from, let to, let weeks): "swap \(from) -> \(to)" + (weeks > 0 ? " for \(weeks) weeks" : " for good")
+    case .addExercise(let session, let exercise, let sets, let repMin, let repMax, let position):
+        "add \(exercise) to \(session) (\(sets) x \(repMin)-\(repMax))" + (position.map { " at \($0)" } ?? "")
+    case .removeExercise(let session, let exercise): "remove \(exercise) from \(session)"
+    case .reorderExercises(let session, let order): "reorder \(session): \(order.joined(separator: ", "))"
     case .moveSession(let session, let day, let once): "move \(session) -> \(day)" + (once ? " this week" : " in the plan")
     case .changeVolume(let muscle, let delta): "\(muscle) \(delta > 0 ? "+" : "")\(delta) sets/week"
     case .scheduleDeload(let start, let weeks): "deload \(weeks) week(s) from \(start)"

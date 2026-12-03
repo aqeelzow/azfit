@@ -23,7 +23,7 @@
   },
   {
     "name": "get_food_log",
-    "description": "Meals between two dates (each with its `id`, for `rename_meal`) with each day's totals (kcal, protein, carbs, fat) and whether the day was logged completely.",
+    "description": "Meals between two dates (each with its `id`, for `rename_meal`, and a `time` only when the person logged one: never assume a time when it is absent) with each day's totals (kcal, protein, carbs, fat) and whether the day was logged completely.",
     "inputSchema": {
       "type": "object",
       "properties": {
