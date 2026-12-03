@@ -20,8 +20,17 @@ struct WorkoutView: View {
     @State private var reps = ""
     /// Reps in reserve for the set being logged; 4 stands for 4 or more.
     @State private var rir = RIRPicker.startsAt
-    @State private var restEnds: Date?
-    @State private var restLength: TimeInterval = 150
+    /// The rest timer lives on the environment, so it keeps counting after this screen is left.
+    private var restEnds: Date? {
+        get { environment.live.restEnds }
+        nonmutating set { environment.live.restEnds = newValue }
+    }
+    private var restLength: TimeInterval {
+        get { environment.live.restLength }
+        nonmutating set { environment.live.restLength = newValue }
+    }
+    /// A logged set being changed.
+    @State private var editing: SetEdit?
 
     private var store: AZStore { environment.store }
     private var units: UnitSystem { environment.units }
@@ -45,6 +54,13 @@ struct WorkoutView: View {
         }
         .azScreen()
         .task { start() }
+        .sheet(item: $editing) { edit in
+            EditSetSheet(edit: edit) {
+                logged = workout.flatMap { try? store.sets(in: $0.id) } ?? logged
+                fillInputs()
+                environment.changed()
+            }
+        }
     }
 
     private func start() {
@@ -54,10 +70,14 @@ struct WorkoutView: View {
         else { return }
         session = today
         workout = started
+        if environment.live.workoutID != started.id {
+            environment.live.begin(workout: started, sessionID: today.session.id, sessionName: today.session.name)
+        }
         logged = (try? store.sets(in: started.id)) ?? []
         previous = (try? store.previousSets(exerciseIDs: today.lines.map(\.exerciseID), before: environment.today)) ?? [:]
         // Resume at the first exercise that still has sets to do.
         index = today.lines.firstIndex { line in logged.filter { $0.exerciseID == line.exerciseID }.count < line.sets } ?? 0
+        syncLive()
         fillInputs()
         environment.changed()
     }
@@ -158,10 +178,22 @@ struct WorkoutView: View {
         return VStack(spacing: 4) {
             SetRow(set: "Set", previous: "Previous", target: "Target", unit: unit, state: .header)
             ForEach(Array(done.enumerated()), id: \.element.id) { i, set in
-                SetRow(
-                    set: "\(i + 1)", previous: previousText(last, i), target: line.reps,
-                    kg: Self.number(units.loadValue(set.loadKg)), reps: "\(set.reps)", state: .done,
-                    missedReps: set.reps < line.repMin)
+                Button {
+                    editing = SetEdit(set: set, number: i + 1, exercise: line.name)
+                } label: {
+                    SetRow(
+                        set: "\(i + 1)", previous: previousText(last, i), target: line.reps,
+                        kg: Self.number(units.loadValue(set.loadKg)), reps: "\(set.reps)", state: .done,
+                        missedReps: set.reps < line.repMin
+                    )
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Change this set")
+            }
+            if !done.isEmpty {
+                Text("Tap a finished set to change it.").font(.az(12.5)).foregroundStyle(AZColor.faint)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 10)
             }
             if done.count < line.sets {
                 SetRow(
@@ -214,8 +246,18 @@ struct WorkoutView: View {
         if logged.filter({ $0.exerciseID == line.exerciseID }).count >= line.sets, index < (session?.lines.count ?? 1) - 1 {
             index += 1
         }
+        syncLive()
         fillInputs()
         environment.changed()
+    }
+
+    /// What the bar and the Live Activity show: the exercise up next, and the sets done out of all of them.
+    private func syncLive() {
+        guard let session, workout != nil else { return }
+        let next = session.lines.first { line in logged.filter { $0.exerciseID == line.exerciseID }.count < line.sets }
+        environment.live.progress(
+            exercise: next?.name ?? session.lines.last?.name ?? "", setsDone: logged.count,
+            setsTotal: session.lines.reduce(0) { $0 + $1.sets })
     }
 
     private func move(_ delta: Int) {
@@ -224,9 +266,7 @@ struct WorkoutView: View {
     }
 
     private func finish(_ workout: Workout) {
-        try? store.finishWorkout(workout.id)
-        environment.changed()
-        environment.reviewFinishedWorkouts()
+        environment.endLiveWorkout()
         dismiss()
     }
 
@@ -298,9 +338,107 @@ extension Array {
     fileprivate subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
 }
 
-/// One row of the set table: set number, last time, the target, weight, reps and the check.
+/// A logged set picked to be changed.
+struct SetEdit: Identifiable {
+    var set: LoggedSet
+    /// Its number within the exercise, from 1.
+    var number: Int
+    var exercise: String
+
+    var id: UUID { self.set.id }
+}
+
+/// Changing a set after it was performed: weight, reps and reps left. Fields left as they were keep their exact
+/// saved value.
+struct EditSetSheet: View {
+    let edit: SetEdit
+    var onSaved: () -> Void
+
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var load = ""
+    @State private var reps = ""
+    /// -1 when the set has no RIR and none was picked.
+    @State private var rir = -1
+    @State private var problem: String?
+
+    private var units: UnitSystem { environment.units }
+    private var unit: String { units.liftLoad == .lb ? "lb" : "kg" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Set \(edit.number)").font(.az(20, .heavy))
+                    Text(edit.exercise).font(.az(14.5)).foregroundStyle(AZColor.muted)
+                }
+                Spacer()
+                PillButton(title: "Cancel", style: .fill) { dismiss() }
+            }
+            HStack(spacing: 10) {
+                field("Weight (\(unit))", text: $load, keyboard: .decimalPad)
+                field("Reps", text: $reps, keyboard: .numberPad)
+            }
+            RIRPicker(value: $rir)
+            if let problem {
+                Text(problem).font(.az(14)).foregroundStyle(AZColor.lagging)
+            }
+            Spacer(minLength: 0)
+            PrimaryButton(title: "Save set") { save() }
+        }
+        .padding(20)
+        .azScreen()
+        .presentationDetents([.height(360)])
+        .onAppear {
+            load = originalLoad
+            reps = "\(edit.set.reps)"
+            rir = originalRIR
+        }
+    }
+
+    private var originalLoad: String { WorkoutView.number(units.loadValue(edit.set.loadKg)) }
+    private var originalRIR: Int { edit.set.rir.map { min(Int($0), 4) } ?? -1 }
+
+    private func field(_ label: String, text: Binding<String>, keyboard: UIKeyboardType) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            SectionLabel(text: label)
+            TextField("", text: text)
+                .keyboardType(keyboard)
+                .font(.az(20, .heavy))
+                .monospacedDigit()
+                .padding(.horizontal, 16)
+                .frame(height: 54)
+                .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+                .accessibilityLabel(label)
+                .onChange(of: text.wrappedValue) { problem = nil }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func save() {
+        let typed = Double(load.replacingOccurrences(of: ",", with: "."))
+        guard let count = Int(reps), let typed else {
+            problem = "Enter a weight and the reps."
+            return
+        }
+        let kg = load == originalLoad ? edit.set.loadKg : units.loadKg(typed)
+        let effort = rir == originalRIR ? edit.set.rir : Double(rir)
+        do {
+            try environment.store.correctSet(edit.set.id, loadKg: kg, reps: count, rir: effort)
+        } catch is SetProblem {
+            problem = "Reps need to be at least 1, and the weight can't be negative."
+            return
+        } catch {
+            problem = "Couldn't save it: \(error.localizedDescription)"
+            return
+        }
+        onSaved()
+        dismiss()
+    }
+}
+
 /// How many more reps the set had in it: 0 (failure) to 4+. Rounded squares, never circles (D-013).
-private struct RIRPicker: View {
+struct RIRPicker: View {
     /// Picked before the first set, so a typical set is one tap. The person's answer is what's saved.
     static let startsAt = 2
 
@@ -333,6 +471,7 @@ private struct RIRPicker: View {
     }
 }
 
+/// One row of the set table: set number, last time, the target, weight, reps and the check.
 private struct SetRow: View {
     enum State { case header, done, current, upcoming }
 

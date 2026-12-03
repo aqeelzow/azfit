@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Div's face: the spiky body on a purple rounded square. This is the only place the mascot appears in the UI,
-/// as the avatar and, at small sizes, as the change mark. Never as decoration.
+/// as the avatar and, at small sizes, as the change mark, plus `DivFigure` when the app opens (D-039). Never as decoration.
 struct DivAvatar: View {
     /// The five expressions from design/brand/brand.html.
     enum Mood: CaseIterable { case curious, side, wow, proud, rest }
@@ -46,7 +46,7 @@ struct DivAvatar: View {
         return p
     }
 
-    private static func drawFace(in ctx: inout GraphicsContext, mood: Mood) {
+    fileprivate static func drawFace(in ctx: inout GraphicsContext, mood: Mood) {
         let eyes = [CGPoint(x: 40, y: 56), CGPoint(x: 60, y: 52)]
         let line = StrokeStyle(lineWidth: 4.5, lineCap: .round)
         switch mood {
@@ -79,6 +79,29 @@ struct DivAvatar: View {
                     with: .color(.white), style: line)
             }
         }
+    }
+}
+
+/// Div without the square, for coming up from the bottom edge of the screen as the app opens (D-039).
+struct DivFigure: View {
+    var width: CGFloat
+    var mood: DivAvatar.Mood = .curious
+
+    /// The outline reaches past its 100 x 100 box, so the canvas is 120 x 106 of the same units.
+    static func height(width: CGFloat) -> CGFloat { width * 106 / 120 }
+
+    var body: some View {
+        Canvas { ctx, size in
+            let s = size.width / 120
+            ctx.scaleBy(x: s, y: s)
+            ctx.translateBy(x: 16, y: 0)
+            let shape = DivBodyShape().path(in: CGRect(x: 0, y: 0, width: 100, height: 100))
+            ctx.fill(shape, with: .color(DivAvatar.bodyColor))
+            ctx.stroke(shape, with: .color(DivAvatar.bodyColor), style: StrokeStyle(lineWidth: 12, lineJoin: .round))
+            DivAvatar.drawFace(in: &ctx, mood: mood)
+        }
+        .frame(width: width, height: Self.height(width: width))
+        .accessibilityHidden(true)
     }
 }
 

@@ -91,25 +91,118 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
         let store = try started()
         let before = try #require(try store.dailyTargets(on: wednesday))
         #expect(before.source == .onboarding && before.waterMl == 2750)
-        try store.setOwnTargets(today: wednesday, kcal: 2200, proteinG: 180, fatG: 70, waterMl: 3000)
+        try store.setOwnTargets(today: wednesday, kcal: 2200, macros: .grams(protein: 180, carbs: nil, fat: 70), waterMl: 3000)
         let after = try #require(try store.dailyTargets(on: wednesday))
         #expect(after.kcal == 2200 && after.proteinG == 180 && after.fatG == 70 && after.waterMl == 3000 && after.source == .person)
         // Carbs are what's left: 2,200 - 180 x 4 - 70 x 9 = 850 kcal, 213 g (rounded from 212.5).
         #expect(after.carbsG == 212 || after.carbsG == 213)
         #expect(try store.food(on: wednesday).waterGoalMl == 3000)
         // Changing again the same day replaces that day's target instead of stacking.
-        try store.setOwnTargets(today: wednesday, kcal: 2100, proteinG: 180, fatG: 70, waterMl: 3000)
+        try store.setOwnTargets(today: wednesday, kcal: 2100, macros: .grams(protein: 180, carbs: nil, fat: 70), waterMl: 3000)
         #expect(try store.all(NutritionTarget.self).count == 2)
+    }
+
+    @Test func macrosAsPercentsAndTheyMustAddUp() throws {
+        let store = try started()
+        try store.setOwnTargets(
+            today: wednesday, kcal: 2000, macros: .percent(MacroSplit(protein: 30, carbs: 40, fat: 30)), waterMl: 2500,
+            microGoals: ["fiber": 35, "sodium": 0])
+        let t = try #require(try store.dailyTargets(on: wednesday))
+        // 30% of 2,000 kcal is 150 g of protein, 40% is 200 g of carbs, 30% is 67 g of fat.
+        #expect(t.proteinG == 150 && t.carbsG == 200 && t.fatG == 67)
+        #expect(t.macroPercent == MacroSplit(protein: 30, carbs: 40, fat: 30))
+        // A goal of 0 is ignored, so sodium keeps its daily value.
+        #expect(t.microGoals[.fiber] == 35 && t.microGoals[.sodium] == 2300)
+        #expect(throws: TargetProblem.self) {
+            try store.setOwnTargets(
+                today: wednesday, kcal: 2000, macros: .percent(MacroSplit(protein: 30, carbs: 40, fat: 40)), waterMl: 2500)
+        }
+    }
+
+    @Test func typedCarbsMustAddUpToTheCalories() throws {
+        let store = try started()
+        // 150 g protein, 250 g carbs and 60 g fat is 2,340 kcal: 340 over a 2,000 kcal target.
+        #expect(throws: TargetProblem.self) {
+            try store.setOwnTargets(today: wednesday, kcal: 2000, macros: .grams(protein: 150, carbs: 250, fat: 60), waterMl: 2500)
+        }
+        try store.setOwnTargets(today: wednesday, kcal: 2000, macros: .grams(protein: 150, carbs: 200, fat: 67), waterMl: 2500)
+        #expect(try store.dailyTargets(on: wednesday)?.carbsG == 200)
+        #expect(Targets.fit(Targets.MacroPlan(proteinG: 150, carbsG: 200, fatG: 67), kcal: 2000) == .adds)
+        #expect(Targets.fit(Targets.MacroPlan(proteinG: 150, carbsG: 200, fatG: 67), kcal: 2300) == .short(297))
     }
 
     @Test func impossibleTargetsAreRefused() throws {
         let store = try started()
         #expect(throws: TargetProblem.self) {
-            try store.setOwnTargets(today: wednesday, kcal: 1000, proteinG: 200, fatG: 60, waterMl: 2000)
+            try store.setOwnTargets(today: wednesday, kcal: 1000, macros: .grams(protein: 200, carbs: nil, fat: 60), waterMl: 2000)
         }
         #expect(Targets.problems(kcal: 500, proteinG: 100, fatG: 50, waterMl: 100).count == 3)
         // Low but possible is allowed: Div talks it through.
         #expect(Targets.problems(kcal: 1200, proteinG: 120, fatG: 40, waterMl: 2000).isEmpty)
+    }
+
+    @Test func aSplitReplacesThePlan() throws {
+        let store = try started()
+        let spec = PlanSpec(sessions: [
+            .init(name: "Legs", weekday: 2, exercises: [.init(exercise: "pendulum_squat", sets: 3, repMin: 6, repMax: 6, loadKg: 20.4)]),
+            .init(name: "Pull", weekday: 4, exercises: [.init(exercise: "single_arm_seated_row", sets: 3, repMin: 6, repMax: 6)]),
+        ])
+        try store.replacePlan(spec)
+        try store.setName("Aqeel")
+        let plan = try store.plan()
+        #expect(plan.map(\.session.name) == ["Legs", "Pull"])
+        #expect(plan.map(\.session.weekday) == [2, 4])
+        #expect(try store.profile()?.trainingDays == 2 && store.profile()?.name == "Aqeel")
+        #expect(throws: PlanProblem.self) {
+            try store.replacePlan(
+                PlanSpec(sessions: [.init(name: "X", weekday: 1, exercises: [.init(exercise: "nope", sets: 3, repMin: 6, repMax: 8)])]))
+        }
+    }
+
+    @Test func signingInRestoresEverythingAndKeepsSyncing() throws {
+        let mac = try started()
+        try mac.logMeal(Meal(day: wednesday, name: "Shawarma", kcal: 700, proteinG: 40, carbsG: 60, fatG: 30, source: .typed))
+        // An earlier phone already sent 40 of its writes to this Mac.
+        try mac.apply(SyncBatch(rows: [], lastSeq: 40, more: false), from: "phone")
+
+        let phone = try AZStore.inMemory()
+        try phone.restore(try mac.snapshot(), phoneSeqOnBridge: try mac.receivedSeq(from: "phone"), from: "bridge")
+        #expect(try phone.profile()?.id == mac.profile()?.id)
+        #expect(try phone.meals(on: wednesday).map(\.name) == ["Shawarma"])
+        #expect(try phone.plan().count == mac.plan().count)
+        // Restoring wrote nothing to send back, and the next write is numbered after what the Mac already has.
+        #expect(try phone.changes(after: 0).rows.isEmpty)
+        try phone.logWater(day: wednesday)
+        #expect(try phone.lastSeq() > 40)
+        #expect(try phone.changes(after: phone.acknowledgedSeq(by: "bridge")).rows.count == 1)
+    }
+
+    @Test func anOpenWorkoutIsFoundUntilItEnds() throws {
+        let store = try started()
+        let session = try #require(try store.plan().first?.session)
+        #expect(try store.openWorkout(today: wednesday) == nil)
+        let workout = try store.startWorkout(session, today: wednesday)
+        #expect(try store.openWorkout(today: wednesday)?.id == workout.id)
+        try store.finishWorkout(workout.id)
+        #expect(try store.openWorkout(today: wednesday) == nil)
+    }
+
+    @Test func aPerformedSetCanBeCorrected() throws {
+        let store = try started()
+        let session = try #require(try store.plan().first?.session)
+        #expect(try store.loggedWorkout(sessionID: session.id, today: wednesday) == nil)
+        let workout = try store.startWorkout(session, today: wednesday)
+        let set = LoggedSet(workoutID: workout.id, exerciseID: "barbell_bench_press", position: 0, loadKg: 80, reps: 8, rir: 2)
+        try store.logSet(set)
+        try store.finishWorkout(workout.id)
+        let before = try store.lastSeq()
+        try store.correctSet(set.id, loadKg: 82.5, reps: 6, rir: nil)
+        let logged = try #require(try store.loggedWorkout(sessionID: session.id, today: wednesday))
+        #expect(logged.sets.map(\.loadKg) == [82.5] && logged.sets.map(\.reps) == [6] && logged.sets.map(\.rir) == [nil])
+        // The same row, sent to the Mac as a change.
+        #expect(logged.sets.map(\.id) == [set.id])
+        #expect(try store.changes(after: before).rows.map(\.table) == ["logged_set"])
+        #expect(throws: SetProblem.self) { try store.correctSet(set.id, loadKg: 80, reps: 0, rir: nil) }
     }
 
     @Test func healthWeighInsImportOnce() throws {

@@ -71,18 +71,18 @@ final class BridgeModel {
         listener?.start()
     }
 
-    /// Opens Terminal on `claude auth login`, which signs in through the browser.
+    /// Opens Terminal on `claude login`, which signs in through the browser.
     func signIn() {
         let script = FileManager.default.temporaryDirectory.appending(path: "azfit-claude-login.command")
-        let claude = (try? ClaudeCLI.locate().executable.path) ?? "claude"
-        let text = "#!/bin/zsh\n'\(claude)' auth login\necho\necho 'You can close this window.'\n"
+        let claude = (try? CodexCLI.locate().executable.path) ?? "codex"
+        let text = "#!/bin/zsh\n'\(claude)' login\necho\necho 'You can close this window.'\n"
         try? Data(text.utf8).write(to: script)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
         NSWorkspace.shared.open(script)
     }
 
     func openInstallPage() {
-        NSWorkspace.shared.open(URL(string: "https://claude.com/claude-code")!)
+        NSWorkspace.shared.open(URL(string: "https://developers.openai.com/codex/cli/")!)
     }
 
     private func serverChanged(_ snapshot: BridgeServer.Snapshot) {
@@ -97,7 +97,7 @@ final class BridgeModel {
     private func runWeeklyReviews() async {
         let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
         let reviews = WeeklyReviews(
-            div: { Div(files: try DivFiles.locate(), claude: try ClaudeCLI.locate(), toolServer: [executable, "tools"]) },
+            div: { Div(files: try DivFiles.locate(), claude: try CodexCLI.locate(), toolServer: [executable, "tools"]) },
             people: .standard(),
             onRun: { name, run in log.info("ran \(name, privacy: .public): \(run.summary, privacy: .public)") })
         while !Task.isCancelled {
@@ -115,15 +115,15 @@ final class BridgeModel {
     }
 
     nonisolated private static func checkClaude() async -> ClaudeStatus {
-        guard let cli = try? ClaudeCLI.locate() else { return .notInstalled }
+        guard let cli = try? CodexCLI.locate() else { return .notInstalled }
         return await cli.authStatus()
     }
 
-    /// Div for phone jobs, built per job so installing Claude Code while the bridge runs just works.
+    /// Div for phone jobs, built per job so installing Codex while the bridge runs just works.
     nonisolated private static func makeJobs() -> PhoneJobs {
         let executable = Bundle.main.executablePath ?? CommandLine.arguments[0]
         return PhoneJobs(
-            div: { Div(files: try DivFiles.locate(), claude: try ClaudeCLI.locate(), toolServer: [executable, "tools"]) },
+            div: { Div(files: try DivFiles.locate(), claude: try CodexCLI.locate(), toolServer: [executable, "tools"]) },
             people: .standard(),
             onRun: { name, run in log.info("ran \(name, privacy: .public): \(run.summary, privacy: .public)") })
     }

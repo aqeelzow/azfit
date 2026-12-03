@@ -5,7 +5,7 @@ import Foundation
 
 /// Runs what a phone asks for: syncing its data into the person's database here, and Div's jobs on that data.
 public struct PhoneJobs: Sendable {
-    /// Div, made when a job needs Claude (so syncing works even when Claude Code isn't installed).
+    /// Div, made when a job needs Claude (so syncing works even when Codex isn't installed).
     public var div: @Sendable () throws -> Div
     /// Each person's database on this Mac.
     public var people: PeopleStores
@@ -41,8 +41,9 @@ public struct PhoneJobs: Sendable {
                 guard let person = request.person else { return .failed("Finish setting up AZfit first.") }
                 let store = try people.store(for: person)
                 try store.apply(push.batch, from: Self.phonePeer)
-                return .synced(
-                    SyncPull(batch: try store.changes(after: push.since), received: try store.receivedSeq(from: Self.phonePeer)))
+                // Acknowledge what this phone just sent, not the highest number any phone has sent: a second phone on
+                // the same account numbers its own writes, and would otherwise skip some of them as already received.
+                return .synced(SyncPull(batch: try store.changes(after: push.since), received: push.batch.lastSeq))
 
             case .sessionReview(let review):
                 guard let person = request.person else { return .failed("Finish setting up AZfit first.") }
@@ -70,6 +71,24 @@ public struct PhoneJobs: Sendable {
                 let result = try await div().reviseMeal(revision)
                 onRun("revise_meal", result.run)
                 return .mealEstimated(MealEstimateReply(estimate: result.estimate, totals: result.totals, warnings: result.warnings))
+
+            case .people:
+                // Everyone who finished onboarding, the most recently active first.
+                let summaries = try people.people().compactMap { id -> PersonSummary? in
+                    let store = try people.store(for: id)
+                    guard let profile = try store.profile() else { return nil }
+                    return PersonSummary(
+                        id: id, name: profile.name, goal: profile.goal, trainingDays: profile.trainingDays,
+                        joined: Day.string(profile.createdAt), lastActive: try store.lastActiveDay())
+                }
+                return .people(summaries.sorted { ($0.lastActive ?? $0.joined) > ($1.lastActive ?? $1.joined) })
+
+            case .restore:
+                guard let person = request.person, people.people().contains(person) else {
+                    return .failed("That account isn't on this Mac.")
+                }
+                let store = try people.store(for: person)
+                return .restored(RestoreReply(snapshot: try store.snapshot(), phoneReceived: try store.receivedSeq(from: Self.phonePeer)))
 
             case .chat(let chat):
                 var div = try div()
@@ -111,10 +130,10 @@ public struct PhoneJobs: Sendable {
     /// Short enough for a chat bubble on the phone.
     static func describe(_ error: ClaudeError) -> String {
         switch error {
-        case .notInstalled: "Claude Code isn't installed on your Mac."
+        case .notInstalled: "Codex isn't installed on your Mac."
         case .timedOut: "Div took too long to answer. Try again."
         case .failed(let message) where message.localizedCaseInsensitiveContains("log"):
-            "Claude is signed out on your Mac. Sign in from the AZfit Bridge menu."
+            "ChatGPT is signed out on your Mac. Sign in from the AZfit Bridge menu."
         case .failed, .badOutput: "Div couldn't answer that time. Try again."
         }
     }

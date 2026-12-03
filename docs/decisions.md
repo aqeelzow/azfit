@@ -242,6 +242,17 @@ Tried by hand on 2026-11-22; the answer is in `structured_output` of the JSON en
 - Saving sends Div the change in chat as the person's message (with their reason, if they gave one). Div's chat prompt says to ask why when no reason was given, give its honest read with the numbers (implied rate, protein per kg, calorie floor, water) and one piece of advice, and never argue it back. Chat still can't change calories or protein (D-021). Without the Mac, the targets save and Div isn't asked.
 - Div's own calorie changes keep the person's fat and water. `get_profile` now says who set the targets and the calories before.
 
+### D-038 The workout runs as a strip and a Live Activity until the person ends it
+**Accepted** (Aqeel, 2026-11-27).
+- Leaving the workout screen keeps it going: a strip under the status bar, on every screen, shows the workout clock, the exercise up next, the sets done and the rest countdown. Tapping it returns to the workout. The strip is hidden on the workout screen itself.
+- The same state is a Live Activity (Lock Screen and Dynamic Island). Its clocks are drawn by the system from dates, so they keep counting in the background. The app pushes updates when a set is logged, the rest starts or ends, or the rest is changed.
+- Only the X ends it: a confirmation, then the workout is finished with what was logged, and the timers stop. A workout still open from today or yesterday comes back when the app opens.
+- Shared types live in `App/Shared`, drawn by the `AZfitWidgets` extension.
+
+### D-039 The app opens with the accent colour, then Div says hello
+
+Every cold launch: the accent colour grows from the middle as a rounded square (no circles, D-013) until it fills the screen, Div comes up from the bottom edge and says one line, and the speech bubble grows into the app. On first run Div then moves to the avatar on the welcome page and stays there. It takes about three seconds, a tap skips it, and the app loads underneath. With Reduce Motion on, Div and the line show without the movement. This is the one place Div appears outside the avatar and the change mark.
+
 ## Open questions
 
 1. Bridge distribution: notarized download, or Mac App Store (sandboxing conflicts with running `claude`, so probably download).

@@ -9,10 +9,13 @@ struct SessionView: View {
 
     @Environment(Router.self) private var router
     @Environment(AppEnvironment.self) private var environment
+    /// A logged set being changed.
+    @State private var editing: SetEdit?
 
     var body: some View {
         let today = environment.today
         let session = (try? environment.store.weekSessions(today: today))?.first { $0.session.id == sessionID }
+        let logged = try? environment.store.loggedWorkout(sessionID: sessionID, today: today)
         VStack(spacing: 0) {
             TopBar {
                 BackButton()
@@ -29,9 +32,12 @@ struct SessionView: View {
                         if let note = note(session, today: today) {
                             Text(note).font(.az(14.5)).foregroundStyle(AZColor.muted).padding(.top, 6)
                         }
+                        if let logged {
+                            loggedSets(logged.workout, logged.sets).padding(.top, 24)
+                        }
                         SectionHeader(title: "Exercises").padding(.top, 24)
                         HairlineStack {
-                            ForEach(session.lines, id: \.exerciseID) { line in
+                            ForEach(session.lines) { line in
                                 Button {
                                     router.push(.exercise(line.exerciseID))
                                 } label: {
@@ -63,6 +69,50 @@ struct SessionView: View {
             }
         }
         .azScreen()
+        .sheet(item: $editing) { edit in
+            EditSetSheet(edit: edit) { environment.changed() }
+        }
+    }
+
+    /// What was lifted in this week's workout of this session. Tap a set to change it.
+    private func loggedSets(_ workout: Workout, _ sets: [LoggedSet]) -> some View {
+        var counts: [String: Int] = [:]
+        let rows = sets.map { set in
+            counts[set.exerciseID, default: 0] += 1
+            return SetEdit(
+                set: set, number: counts[set.exerciseID] ?? 1,
+                exercise: Library.standard.exercise(set.exerciseID)?.name ?? set.exerciseID)
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "Logged \(AppEnvironment.caption(workout.day))", note: "Tap to change")
+            HairlineStack {
+                ForEach(rows) { row in
+                    Button {
+                        editing = row
+                    } label: {
+                        HStack(spacing: 8) {
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(row.exercise).font(.az(16, .semibold)).lineLimit(1)
+                                Text("Set \(row.number)").font(.az(13)).foregroundStyle(AZColor.muted)
+                            }
+                            Spacer(minLength: 8)
+                            VStack(alignment: .trailing, spacing: 1) {
+                                Text("\(environment.units.load(row.set.loadKg)) × \(row.set.reps)").font(.az(15, .bold))
+                                if let rir = row.set.rir {
+                                    Text("\(rir >= 4 ? "4+" : "\(Int(rir))") left").font(.az(13)).foregroundStyle(AZColor.muted)
+                                }
+                            }
+                            .monospacedDigit()
+                            Image(systemName: "pencil").font(.system(size: 13, weight: .semibold)).foregroundStyle(AZColor.faint)
+                        }
+                        .frame(minHeight: 56)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 4)
+        }
     }
 
     /// "Today · 45 min", "Friday, Nov 27 · 45 min", "Done this week"
@@ -89,7 +139,14 @@ struct SessionView: View {
                 WasValue(value: was).font(.az(13.5)).lineLimit(1)
             }
             Spacer(minLength: 8)
-            Text(line.prescription).font(.az(15)).foregroundStyle(AZColor.muted).monospacedDigit()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(line.prescription).font(.az(15))
+                if let kg = line.loadKg {
+                    Text(environment.units.load(kg)).font(.az(14))
+                }
+            }
+            .foregroundStyle(AZColor.muted)
+            .monospacedDigit()
             Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(AZColor.faint)
         }
         .frame(minHeight: 56)

@@ -86,7 +86,7 @@ struct DivChatView: View {
 
     private var subtitle: String {
         switch bridge.state {
-        case .connected(let status): status.claude == .ready ? "on \(status.bridgeName)" : "Claude signed out"
+        case .connected(let status): status.claude == .ready ? "on \(status.bridgeName)" : "ChatGPT signed out"
         case .connecting: "Connecting…"
         case .offline: "Mac offline"
         case .unpaired: "Not connected"

@@ -10,12 +10,12 @@ struct BridgeMenu: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("AZfit Bridge").font(.headline)
 
-            LabeledContent("Claude", value: model.claude.label)
+            LabeledContent("GPT‑6.2 Astra", value: model.claude.label)
             switch model.claude {
             case .signedOut:
-                Button("Sign in to Claude…") { model.signIn() }
+                Button("Sign in to ChatGPT…") { model.signIn() }
             case .notInstalled:
-                Button("Install Claude Code…") { model.openInstallPage() }
+                Button("Install Codex…") { model.openInstallPage() }
             case .ready, .unknown:
                 EmptyView()
             }

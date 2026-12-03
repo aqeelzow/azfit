@@ -54,7 +54,8 @@ extension DivData {
             name: r.profile.name, age: r.profile.age(on: today) ?? 0, heightCm: r.profile.heightCm ?? 0, goal: r.profile.goal,
             targetRatePctPerWeek: r.profile.targetRatePctPerWeek, caloriesKcal: target?.kcal ?? 0,
             proteinGPerKg: target?.proteinGPerKg ?? 0, calorieFloorKcal: calorieFloorKcal, kidneyDisease: r.profile.kidneyDisease,
-            targetsSetBy: target?.source.rawValue, fatG: target?.fatG, waterMl: target?.waterMl, previousCaloriesKcal: previous?.kcal)
+            targetsSetBy: target?.source.rawValue, fatG: target?.fatG, waterMl: target?.waterMl, previousCaloriesKcal: previous?.kcal,
+            bodyWeightUnit: r.profile.units.bodyWeight.rawValue, liftUnit: r.profile.units.liftLoad.rawValue)
         memories = r.memories.sorted { $0.createdAt < $1.createdAt }.map {
             Memory(text: $0.text, source: $0.source.rawValue, date: Day.string($0.createdAt))
         }

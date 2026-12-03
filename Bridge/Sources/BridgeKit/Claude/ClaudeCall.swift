@@ -44,7 +44,7 @@ public struct ClaudeReply: Sendable {
     }
 }
 
-/// What a run took. The cost is what it would be at API prices; on a Claude plan it's usage, not dollars.
+/// What a run took. The cost is what it would be at API prices; on a ChatGPT plan it's usage, not dollars.
 public struct RunInfo: Codable, Sendable, Equatable {
     public var model: String
     public var durationMs: Int
@@ -72,17 +72,17 @@ public enum ClaudeError: Error, CustomStringConvertible {
 
     public var description: String {
         switch self {
-        case .notInstalled: "Couldn't find `claude`. Install Claude Code and sign in, then try again."
-        case .failed(let message): "claude failed: \(message)"
-        case .timedOut(let limit): "claude took longer than \(limit.components.seconds) s."
-        case .badOutput(let message): "claude's answer couldn't be read: \(message)"
+        case .notInstalled: "Couldn't find `codex`. Install Codex and sign in, then try again."
+        case .failed(let message): "Div failed: \(message)"
+        case .timedOut(let limit): "Div took longer than \(limit.components.seconds) s."
+        case .badOutput(let message): "Div's answer couldn't be read: \(message)"
         }
     }
 }
 
 extension RunInfo {
     /// One line for a log: "claude-opus-5-5, 24.3 s, 6 turns, about $0.214 at API prices".
-    /// The price is what the same run would cost on the API. On a Claude plan it counts toward the plan's
+    /// The price is what the same run would cost on the API. On a ChatGPT plan it counts toward the plan's
     /// usage limits instead of being billed.
     public var summary: String {
         var parts = [model, String(format: "%.1f s", Double(durationMs) / 1000)]

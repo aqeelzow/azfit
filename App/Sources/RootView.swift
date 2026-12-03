@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// First run until onboarding saves the person, then the main app. "I already have an account" skips straight to
-/// the main app for this launch.
+/// First run until onboarding saves the person (or signing in restores them from the Mac), then the main app.
 struct RootView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var skipped = false
@@ -37,7 +36,8 @@ struct MainView: View {
                     .ignoresSafeArea(edges: .bottom)
                 }
                 .azScreen()
-                .navigationDestination(for: Router.Route.self) { route in destination(route) }
+                .modifier(WorkoutStrip())
+                .navigationDestination(for: Router.Route.self) { route in destination(route).modifier(WorkoutStrip()) }
         }
         .environment(router)
         // Div reviews finished workouts whenever it can: right away, or once the Mac is back.
@@ -107,4 +107,26 @@ struct MainView: View {
 
 #Preview("Main") {
     MainView().environment(AppEnvironment.preview())
+}
+
+/// The workout still running, as a strip under the status bar on every screen (pushed screens cover anything placed
+/// at the bottom). Hidden on the workout screen itself, where it would only repeat what's shown.
+private struct WorkoutStrip: ViewModifier {
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .top, spacing: 0) {
+            if environment.live.isActive, !isOnWorkout {
+                WorkoutBar()
+                    .padding(.horizontal, AZSpacing.gutter)
+                    .padding(.bottom, 8)
+            }
+        }
+    }
+
+    private var isOnWorkout: Bool {
+        if case .workout = router.path.last { return true }
+        return false
+    }
 }

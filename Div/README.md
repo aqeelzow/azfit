@@ -21,27 +21,27 @@ Div/
 ## How a run works
 
 ```
-phone ──job──▶ Mac bridge ──claude -p──▶ Claude (the person's own account)
+phone ──job──▶ Mac bridge ──codex exec──▶ GPT-6.2 Astra (ChatGPT login)
                   ▲                          │
                   └──── answer as JSON ──────┘
 ```
 
 1. The bridge gets a job: a weekly snapshot, a finished workout, a meal photo or a chat message.
 2. AZMath computes the numbers first (trend rate, maintenance, e1RM, top of range), so Div never does arithmetic (D-010).
-3. The bridge runs `claude -p` with `system.md` + the job prompt, the job's schema, and the data. Fixed jobs get the data in the prompt; chat looks it up with the read tools instead (D-021).
+3. The bridge runs `codex exec` with `system.md` + the job prompt, the job's schema, and the data. Fixed jobs get the data in the prompt; chat looks it up with the read tools instead (D-021).
 4. Div answers with a list of changes, each with a one-sentence reason (D-008).
 5. The policy in `BridgeKit/Policy` decides each change: **apply** (undoable for 7 days), **propose** (waits for a tap) or **refuse** (breaks a hard limit). Hard limits always win; the person's switches on "What Div knows" choose between apply and propose; structural changes always ask (D-009).
 
-| Job | Model (D-018) | Input | Div may change |
+| Job | Model | Input | Div may change |
 |---|---|---|---|
-| weekly-review | Opus | `WeeklySnapshot` + derived numbers | calories, protein, loads, swaps, moves, volume, deloads |
-| session-review | Sonnet | `SessionReport` + derived numbers | next time's load per exercise |
-| estimate-meal | Haiku | photo (read from the job's folder), note, plate size, scale weight, similar meals | nothing: it estimates, the person logs |
-| revise-meal | Haiku | the previous estimate, Div's question and the answer (no photo) | nothing |
-| in-workout | Haiku | the exercise in progress: prescription and sets so far | the next set: keep, fewer reps or less load apply; more load or stopping ask |
-| chat | Opus | the conversation; data through read tools | loads, swaps, moves, volume, deloads (never calories or protein) |
+| weekly-review | GPT-6.2 Astra | `WeeklySnapshot` + derived numbers | calories, protein, loads, swaps, moves, volume, deloads |
+| session-review | GPT-6.2 Astra | `SessionReport` + derived numbers | next time's load per exercise |
+| estimate-meal | GPT-6.2 Astra | attached photo, note, plate size, scale weight, similar meals | nothing: it estimates, the person logs |
+| revise-meal | GPT-6.2 Astra | the previous estimate, Div's question and the answer (no photo) | nothing |
+| in-workout | GPT-6.2 Astra | the exercise in progress: prescription and sets so far | the next set: keep, fewer reps or less load apply; more load or stopping ask |
+| chat | GPT-6.2 Astra | the conversation; data through read tools | loads, swaps, moves, volume, deloads (never calories or protein) |
 
-Every run uses an empty temporary folder, no Claude Code settings, no MCP servers but Div's own, and no tools except Read (meal photo) or Div's read tools (chat). The bridge removes `ANTHROPIC_API_KEY` from the environment so runs always use the person's Claude login, never API billing.
+The Bridge runs Codex in an ephemeral, read-only session with a private temporary folder. It attaches meal photos directly and gives chat access to Div’s read tools. Jobs use the Mac’s ChatGPT login.
 
 ## Trying it
 
@@ -57,7 +57,7 @@ Bridge/.build/debug/div serve --pair                        # be the bridge for 
 make eval                                                   # every scenario (27, about a minute); make eval JOB=chat for one job
 ```
 
-Add `--json` for the full result, `--ask-first` to turn off everything Div may do alone. Each run uses some of your Claude plan.
+Add `--json` for the full result, `--ask-first` to turn off everything Div may do alone. Each run uses some of your ChatGPT plan.
 
 ## Changing Div
 

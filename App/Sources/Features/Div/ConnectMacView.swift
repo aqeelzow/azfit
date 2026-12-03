@@ -15,7 +15,7 @@ struct ConnectMacView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    Text("Div runs on your Claude plan through AZfit Bridge, a free app on your Mac.")
+                    Text("Div runs on your ChatGPT plan through AZfit Bridge, a free app on your Mac.")
                         .font(.az(15.5)).foregroundStyle(AZColor.muted).fixedSize(horizontal: false, vertical: true)
                     MacPairingPanel()
                     if environment.bridge.code != nil {
@@ -44,7 +44,7 @@ struct MacPairingPanel: View {
             if bridge.code == nil {
                 HairlineStack {
                     step(1, "Install AZfit Bridge on your Mac")
-                    step(2, "Sign in to Claude from its menu")
+                    step(2, "Sign in to ChatGPT from its menu")
                     step(3, Self.canScan ? "Choose Pair a phone, then scan or copy the code" : "Choose Pair a phone, then Copy code")
                 }
                 if Self.canScan {
@@ -160,11 +160,11 @@ struct BridgeStatusCard: View {
             ("Connecting to \(name)", "Looking on this network.", "wifi", false)
         case .connected(let status):
             switch status.claude {
-            case .ready: ("Connected · \(status.bridgeName)", "Claude is signed in. Div is ready.", "wifi", true)
+            case .ready: ("Connected · \(status.bridgeName)", "ChatGPT is signed in. Div is ready.", "wifi", true)
             case .signedOut:
-                ("Connected · \(status.bridgeName)", "Claude is signed out. Sign in from the AZfit Bridge menu.", "wifi", false)
-            case .notInstalled: ("Connected · \(status.bridgeName)", "Install Claude Code on your Mac, then sign in.", "wifi", false)
-            case .unknown: ("Connected · \(status.bridgeName)", "Checking Claude on your Mac.", "wifi", false)
+                ("Connected · \(status.bridgeName)", "ChatGPT is signed out. Sign in from the AZfit Bridge menu.", "wifi", false)
+            case .notInstalled: ("Connected · \(status.bridgeName)", "Install Codex on your Mac, then sign in.", "wifi", false)
+            case .unknown: ("Connected · \(status.bridgeName)", "Checking ChatGPT on your Mac.", "wifi", false)
             }
         case .offline(let reason):
             ("\(name) isn't reachable", reason, "wifi.slash", false)

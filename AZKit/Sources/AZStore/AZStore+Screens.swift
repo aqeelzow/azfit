@@ -27,9 +27,14 @@ public struct WeekDay: Sendable, Equatable {
     public var sessionID: UUID?
 }
 
+/// A set can't be saved with these numbers.
+public struct SetProblem: Error, Equatable {}
+
 /// A planned session as a card shows it.
 public struct SessionPreview: Sendable, Equatable {
-    public struct Line: Sendable, Equatable {
+    public struct Line: Sendable, Equatable, Identifiable {
+        public var id: UUID
+        public var loadKg: Double?
         public var exerciseID: String
         public var name: String
         public var sets: Int
@@ -56,7 +61,8 @@ public struct SessionPreview: Sendable, Equatable {
     public var minutes: Int { Int((Double(lines.reduce(0) { $0 + $1.sets }) * 2.5 / 5).rounded()) * 5 }
 }
 
-/// The day's targets as the targets screen shows them. Macros are nil without a weigh-in (protein is per kg).
+/// The day's targets as the targets screen shows them. Macros are nil without a weigh-in (protein is per kg) unless the
+/// targets are set as percents.
 public struct DailyTargets: Sendable, Equatable {
     public var kcal: Int
     public var proteinG: Int?
@@ -65,6 +71,16 @@ public struct DailyTargets: Sendable, Equatable {
     public var waterMl: Int
     public var source: NutritionTarget.Source
     public var weightKg: Double?
+    /// Set when the macros are shares of calories, rather than grams.
+    public var macroPercent: MacroSplit?
+    /// Every micronutrient's goal: the person's own, or the daily value.
+    public var microGoals: [Micronutrient: Double]
+}
+
+/// The macros as the person typed them: grams (carbs optional, left as what calories leave) or percents of calories.
+public enum MacroEntry: Sendable, Equatable {
+    case grams(protein: Int, carbs: Int?, fat: Int)
+    case percent(MacroSplit)
 }
 
 /// Targets that can't be saved, and why.
@@ -89,6 +105,8 @@ public struct FoodSummary: Sendable, Equatable {
     public var dayComplete: Bool?
     public var waterMl = 0.0
     public var waterGoalMl = 0.0
+    /// Each micronutrient's goal for the day.
+    public var microGoals: [Micronutrient: Double] = [:]
 
     public var leftKcal: Int? { targetKcal.map { $0 - eatenKcal } }
     public var fraction: Double {
@@ -187,7 +205,8 @@ extension AZStore {
             let weekday = session.weekday(on: weekOf.map { _ in monday } ?? today)
             let lines = exercises.map { row in
                 SessionPreview.Line(
-                    exerciseID: row.exerciseID, name: library.exercise(row.exerciseID)?.name ?? row.exerciseID, sets: row.sets,
+                    id: row.id, loadKg: row.loadKg, exerciseID: row.exerciseID,
+                    name: library.exercise(row.exerciseID)?.name ?? row.exerciseID, sets: row.sets,
                     repMin: row.repMin, repMax: row.repMax,
                     swappedFrom: row.swappedFromID.map { library.exercise($0)?.name ?? $0 })
             }
@@ -209,32 +228,73 @@ extension AZStore {
     }
 
     /// The target in force on `day`: the latest one starting on or before it.
-    /// Everything the targets screen shows for `day`: calories, the macros in grams, and water.
+    /// Everything the targets screen shows for `day`: calories, the macros in grams, water and micronutrient goals.
     public func dailyTargets(on day: String) throws -> DailyTargets? {
         guard let target = try target(on: day) else { return nil }
         let weight = try latestWeighIn()?.kg
-        let macros = weight.map {
-            Targets.macroGrams(kcal: target.kcal, proteinGPerKg: target.proteinGPerKg, weightKg: $0, fatG: target.fatG)
-        }
+        let plan = Targets.macroPlan(for: target, weightKg: weight)
         return DailyTargets(
-            kcal: target.kcal, proteinG: macros?.protein, carbsG: macros?.carbs, fatG: macros?.fat,
-            waterMl: target.waterMl ?? Int(Targets.waterMl(weightKg: weight)), source: target.source, weightKg: weight)
+            kcal: target.kcal, proteinG: plan?.proteinG, carbsG: plan?.carbsG, fatG: plan?.fatG,
+            waterMl: target.waterMl ?? Int(Targets.waterMl(weightKg: weight)), source: target.source, weightKg: weight,
+            macroPercent: target.macroPercent, microGoals: Self.microGoals(target))
     }
 
-    /// The person's own targets, from today. Protein is typed in grams and kept per kg of body weight, so it follows
-    /// the scale. Throws `TargetProblem` for impossible numbers; unusual ones are saved (Div talks them through).
+    static func microGoals(_ target: NutritionTarget?) -> [Micronutrient: Double] {
+        Dictionary(uniqueKeysWithValues: Micronutrient.allCases.map { ($0, Targets.microGoal($0, overrides: target?.microGoals)) })
+    }
+
+    /// The person's own targets, from today. Grams: protein is typed in grams and kept per kg of body weight, so it
+    /// follows the scale. Percents: the grams come from the shares. Throws `TargetProblem` for impossible numbers and
+    /// for macros that don't add up to the calories; unusual ones are saved (Div talks them through).
     @discardableResult
-    public func setOwnTargets(today: String, kcal: Int, proteinG: Int, fatG: Int, waterMl: Int) throws -> NutritionTarget {
-        let problems = Targets.problems(kcal: kcal, proteinG: proteinG, fatG: fatG, waterMl: waterMl)
+    public func setOwnTargets(
+        today: String, kcal: Int, macros: MacroEntry, waterMl: Int, microGoals: [String: Double]? = nil
+    ) throws -> NutritionTarget {
+        let overrides = microGoals?.filter { key, value in Micronutrient(rawValue: key) != nil && value > 0 }
+        var problems: [String] = []
+        var plan: Targets.MacroPlan?
+        var split: MacroSplit?
+        var typed: (protein: Int, carbs: Int?, fat: Int)?
+        switch macros {
+        case .percent(let shares):
+            problems += Targets.percentProblems(shares)
+            if problems.isEmpty {
+                split = shares
+                plan = Targets.percentPlan(kcal: kcal, shares)
+            }
+        case .grams(let protein, let carbs, let fat):
+            typed = (protein, carbs, fat)
+            problems += Targets.problems(kcal: kcal, proteinG: protein, fatG: fat, waterMl: waterMl)
+            if problems.isEmpty, let carbs {
+                let typedPlan = Targets.MacroPlan(proteinG: protein, carbsG: carbs, fatG: fat)
+                switch Targets.fit(typedPlan, kcal: kcal) {
+                case .adds: break
+                case .over(let by):
+                    problems.append(
+                        "Protein, carbs and fat add up to \(typedPlan.kcal) kcal, \(by) more than your \(kcal). Change one of them.")
+                case .short(let by):
+                    problems.append(
+                        "Protein, carbs and fat add up to \(typedPlan.kcal) kcal, \(by) less than your \(kcal). Change one of them.")
+                }
+            }
+        }
         guard problems.isEmpty else { throw TargetProblem(problems: problems) }
         guard let weight = try latestWeighIn()?.kg, weight > 0 else {
             throw TargetProblem(problems: ["Weigh in first: protein is set per kg."])
         }
         return try writer.write { db in
             let existing = try NutritionTarget.filter(Column("start_day") == today).fetchOne(db)
-            let target = NutritionTarget(
-                id: existing?.id ?? UUID(), startDay: today, kcal: kcal, proteinGPerKg: (Double(proteinG) / weight * 100).rounded() / 100,
-                source: .person, fatG: fatG, waterMl: waterMl)
+            var target = NutritionTarget(
+                id: existing?.id ?? UUID(), startDay: today, kcal: kcal, proteinGPerKg: 0, source: .person, waterMl: waterMl,
+                microGoals: overrides?.isEmpty == false ? overrides : nil)
+            if let split {
+                target.macroPercent = split
+                target.proteinGPerKg = ((Double(plan?.proteinG ?? 0) / weight) * 100).rounded() / 100
+            } else if let typed {
+                target.proteinGPerKg = (Double(typed.protein) / weight * 100).rounded() / 100
+                target.fatG = typed.fat
+                target.carbsG = typed.carbs
+            }
             try target.save(db)
             return target
         }
@@ -258,15 +318,15 @@ extension AZStore {
             protein: Int(meals.reduce(0) { $0 + $1.proteinG }.rounded()), carbs: Int(meals.reduce(0) { $0 + $1.carbsG }.rounded()),
             fat: Int(meals.reduce(0) { $0 + $1.fatG }.rounded())
         )
-        let targets = target.flatMap { target in
-            weight.map { Targets.macroGrams(kcal: target.kcal, proteinGPerKg: target.proteinGPerKg, weightKg: $0, fatG: target.fatG) }
-        }
+        let plan = target.flatMap { Targets.macroPlan(for: $0, weightKg: weight) }
+        let targets = plan.map { (protein: $0.proteinG, carbs: $0.carbsG, fat: $0.fatG) }
         return FoodSummary(
             targetKcal: target?.kcal, targetByDiv: target?.source == .div, eatenKcal: Int(meals.reduce(0) { $0 + $1.kcal }.rounded()),
             eaten: eaten, targets: targets, meals: meals, micros: Micronutrient.total(meals.map(\.micros)),
             mealsWithMicros: meals.count { $0.micros != nil },
             dayComplete: try writer.read { db in try FoodDay.fetchOne(db, key: day)?.complete }, waterMl: try water(on: day),
-            waterGoalMl: target?.waterMl.map(Double.init) ?? Targets.waterMl(weightKg: weight))
+            waterGoalMl: target?.waterMl.map(Double.init) ?? Targets.waterMl(weightKg: weight),
+            microGoals: Self.microGoals(target))
     }
 
     /// The trend weight over the last `days` days (every weigh-in when nil).
@@ -326,6 +386,46 @@ extension AZStore {
 
     public func logSet(_ set: LoggedSet) throws {
         try save(set)
+    }
+
+    /// Corrects a logged set to what was actually lifted. The same row, so it syncs as a change and nothing logged
+    /// is lost.
+    public func correctSet(_ id: UUID, loadKg: Double, reps: Int, rir: Double?) throws {
+        guard reps > 0, reps <= 200, loadKg >= 0, loadKg <= 1000 else { throw SetProblem() }
+        try writer.write { db in
+            guard var set = try LoggedSet.fetchOne(db, key: id.uuidString.lowercased()) else { return }
+            set.loadKg = loadKg
+            set.reps = reps
+            set.rir = rir
+            try set.update(db)
+        }
+    }
+
+    /// This week's latest workout of a planned session that has sets, finished or not, with its sets in order.
+    public func loggedWorkout(sessionID: UUID, today: String) throws -> (workout: Workout, sets: [LoggedSet])? {
+        let monday = Day.adding(1 - (Day.weekday(today) ?? 1), to: today)
+        let workouts = try writer.read { db in
+            try Workout.filter(
+                Column("planned_session_id") == sessionID.uuidString.lowercased() && Column("day") >= monday
+                    && Column("day") <= today && Column("skipped") == false
+            )
+            .order(Column("day").desc, Column("started_at").desc).fetchAll(db)
+        }
+        for workout in workouts {
+            let sets = try sets(in: workout.id)
+            if !sets.isEmpty { return (workout, sets) }
+        }
+        return nil
+    }
+
+    /// The workout still open (not finished, not skipped) from today or yesterday, for the bar and the Live Activity.
+    public func openWorkout(today: String) throws -> Workout? {
+        try writer.read { db in
+            try Workout.filter(
+                Column("ended_at") == nil && Column("skipped") == false && Column("day") >= Day.adding(-1, to: today)
+            )
+            .order(Column("started_at").desc).fetchOne(db)
+        }
     }
 
     public func finishWorkout(_ id: UUID, now: Date = .now) throws {

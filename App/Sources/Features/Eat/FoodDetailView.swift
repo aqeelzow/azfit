@@ -86,7 +86,7 @@ struct FoodDetailView: View {
                                     Spacer()
                                     Text("\(Food.trim((amount * 10).rounded() / 10)) \(micro.unit)")
                                         .font(.az(15)).foregroundStyle(AZColor.muted).monospacedDigit()
-                                    Text("\(Int((amount / micro.dailyValue * 100).rounded()))%")
+                                    Text("\(Int((amount / goal(micro) * 100).rounded()))%")
                                         .font(.az(15, .bold)).monospacedDigit().frame(width: 52, alignment: .trailing)
                                 }
                                 .frame(minHeight: 44)
@@ -144,6 +144,11 @@ struct FoodDetailView: View {
         .frame(height: 64)
         .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    /// The person's goal for a micronutrient today.
+    private func goal(_ micro: Micronutrient) -> Double {
+        (try? environment.store.dailyTargets(on: environment.today))?.microGoals[micro] ?? micro.dailyValue
     }
 
     /// Keeps the same amount of food: 1 serving of 60 g becomes 60 g.

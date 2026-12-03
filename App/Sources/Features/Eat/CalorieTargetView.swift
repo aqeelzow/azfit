@@ -70,7 +70,7 @@ struct CalorieTargetView: View {
                         .padding(.top, 26)
                     }
 
-                    if history != nil { micronutrientGoals.padding(.top, 30) }
+                    if history != nil { micronutrientGoals(targets?.microGoals ?? [:]).padding(.top, 30) }
                 }
                 .padding(.horizontal, AZSpacing.gutter)
                 .padding(.bottom, 24)
@@ -158,7 +158,7 @@ struct CalorieTargetView: View {
     }
 
     /// The daily values Eat measures micronutrients against.
-    private var micronutrientGoals: some View {
+    private func micronutrientGoals(_ goals: [Micronutrient: Double]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionHeader(title: "Micronutrients", note: "Daily values")
             HairlineStack {
@@ -167,7 +167,7 @@ struct CalorieTargetView: View {
                         Text(micro.title).font(.az(15, .semibold))
                         if micro.isLimit { Text("limit").font(.az(12.5, .semibold)).foregroundStyle(AZColor.faint) }
                         Spacer()
-                        Text("\(micro.isLimit ? "under " : "")\(Int(micro.dailyValue).grouped) \(micro.unit)")
+                        Text("\(micro.isLimit ? "under " : "")\(Int(goals[micro] ?? micro.dailyValue).grouped) \(micro.unit)")
                             .font(.az(15)).foregroundStyle(AZColor.muted).monospacedDigit()
                     }
                     .frame(minHeight: 44)

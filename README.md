@@ -2,7 +2,7 @@
 
 A coach that reads every set you log, and runs on your own Claude.
 
-AZfit logs training, food and body measurements on your iPhone. A small free app on your Mac (the bridge) runs Div, the AI coach, through your own Claude Code subscription. Div reads your data and adjusts your plan, and every change is marked, explained and undoable.
+AZfit logs training, food and body measurements on your iPhone. A small free app on your Mac (the bridge) runs Div, the AI coach, with GPT-6.2 Astra through your ChatGPT account. Div reads your data and adjusts your plan, and every change is marked, explained and undoable.
 
 - Product brief: [docs/product-brief.html](docs/product-brief.html)
 - Features and decisions: [docs/decisions.md](docs/decisions.md)
@@ -20,7 +20,7 @@ make test        # all package tests
 make open        # generate AZfit.xcodeproj and open it
 ```
 
-In Xcode, set your team on the AZfit and AZfitBridge targets, then run the AZfit scheme on an iPhone and AZfitBridge on your Mac. The bridge needs [Claude Code](https://claude.com/claude-code) installed and signed in.
+In Xcode, set your team on the AZfit and AZfitBridge targets, then run the AZfit scheme on an iPhone and AZfitBridge on your Mac. The bridge needs [Codex](https://developers.openai.com/codex/cli/) installed and signed in with ChatGPT.
 
 ## Repo
 

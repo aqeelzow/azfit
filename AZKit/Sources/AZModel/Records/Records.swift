@@ -71,6 +71,19 @@ extension Goal {
 
 /// The daily calorie and protein targets from `startDay` on. The latest row is the current one; older rows are
 /// the history the Progress chart and "Why 2,350?" read.
+/// Protein, carbs and fat as shares of calories, in whole percents (they add up to 100).
+public struct MacroSplit: Codable, Sendable, Equatable {
+    public var protein: Int
+    public var carbs: Int
+    public var fat: Int
+
+    public init(protein: Int, carbs: Int, fat: Int) {
+        self.protein = protein
+        self.carbs = carbs
+        self.fat = fat
+    }
+}
+
 public struct NutritionTarget: Codable, Sendable, Equatable, Identifiable {
     public enum Source: String, Codable, Sendable {
         case onboarding
@@ -89,10 +102,16 @@ public struct NutritionTarget: Codable, Sendable, Equatable, Identifiable {
     public var fatG: Int?
     /// Water the person chose, in ml a day. Nil: from body weight (`Targets.waterMl`).
     public var waterMl: Int?
+    /// Carbs the person typed, in grams a day. Nil: whatever calories are left (`Targets.macroPlan`).
+    public var carbsG: Int?
+    /// Macros the person set as shares of calories. Nil: grams, from the fields above.
+    public var macroPercent: MacroSplit?
+    /// Micronutrient goals the person changed, keyed by `Micronutrient.rawValue`. Nil or missing: the daily value.
+    public var microGoals: [String: Double]?
 
     public init(
         id: UUID = UUID(), startDay: String, kcal: Int, proteinGPerKg: Double, source: Source, divChangeID: UUID? = nil,
-        fatG: Int? = nil, waterMl: Int? = nil
+        fatG: Int? = nil, waterMl: Int? = nil, carbsG: Int? = nil, macroPercent: MacroSplit? = nil, microGoals: [String: Double]? = nil
     ) {
         self.id = id
         self.startDay = startDay
@@ -102,6 +121,9 @@ public struct NutritionTarget: Codable, Sendable, Equatable, Identifiable {
         self.divChangeID = divChangeID
         self.fatG = fatG
         self.waterMl = waterMl
+        self.carbsG = carbsG
+        self.macroPercent = macroPercent
+        self.microGoals = microGoals
     }
 }
 
