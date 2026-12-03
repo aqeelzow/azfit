@@ -49,6 +49,168 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "set_target_rir"
+              },
+              "exercise": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "rir": {
+                "type": "integer",
+                "description": "Reps to leave in the tank, 0 to 4. A step of 1 from the current target applies; more asks."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "exercise",
+              "rir",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "rename_meal"
+              },
+              "meal_id": {
+                "type": "string",
+                "description": "The meal's id from get_food_log."
+              },
+              "name": {
+                "type": "string",
+                "description": "The new name, 1 to 60 characters. Title Case is applied for you."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "meal_id",
+              "name",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "set_prescription"
+              },
+              "exercise": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "sets": {
+                "type": "integer",
+                "description": "1 to 10. Repeat the current number to leave it."
+              },
+              "rep_min": {
+                "type": "integer",
+                "description": "1 to 30."
+              },
+              "rep_max": {
+                "type": "integer",
+                "description": "1 to 30, at least rep_min."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "exercise",
+              "sets",
+              "rep_min",
+              "rep_max",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "const": "add_custom_exercise"
+              },
+              "name": {
+                "type": "string",
+                "description": "The exercise's name as the person would say it, only when search_exercises found no match."
+              },
+              "muscles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Library muscle ids that get a full set, e.g. biceps, lats, quads. Up to 4."
+              },
+              "equipment": {
+                "type": "string",
+                "description": "dumbbell, barbell, cable, machine, bodyweight, ez_bar, smith, trap_bar, kettlebell, or other."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "name",
+              "muscles",
+              "equipment",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "swap_exercise"
               },
               "from": {

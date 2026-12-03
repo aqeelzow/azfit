@@ -5,7 +5,7 @@ import Foundation
 
 /// Runs what a phone asks for: syncing its data into the person's database here, and Div's jobs on that data.
 public struct PhoneJobs: Sendable {
-    /// Div, made when a job needs Claude (so syncing works even when Codex isn't installed).
+    /// Div, made when a job needs it, on the account chosen then (so syncing works even when nothing is installed).
     public var div: @Sendable () throws -> Div
     /// Each person's database on this Mac.
     public var people: PeopleStores
@@ -54,6 +54,7 @@ public struct PhoneJobs: Sendable {
                 var div = try div()
                 div.autonomy = try store.profile()?.autonomy ?? .standard
                 let result = try await div.sessionReview(report)
+                try Task.checkCancellation()
                 onRun("session_review", result.run)
                 let saved = try store.saveSessionReview(
                     review.workoutID, note: result.output.note, nextTime: result.checked, report: report, today: today())
@@ -90,6 +91,18 @@ public struct PhoneJobs: Sendable {
                 let store = try people.store(for: person)
                 return .restored(RestoreReply(snapshot: try store.snapshot(), phoneReceived: try store.receivedSeq(from: Self.phonePeer)))
 
+            case .logoutBackup(let snapshot):
+                // Like sync: the person's database is created on first use, so a phone whose account never reached
+                // this Mac can still back up before it clears.
+                guard let person = request.person else { return .failed("Finish setting up AZfit first.") }
+                let store = try people.store(for: person)
+                do {
+                    return .backupConfirmed(try store.applyBackup(snapshot, from: Self.phonePeer))
+                } catch let conflict as BackupConflict {
+                    // Nothing was written: the phone syncs again, then backs up over the newer copies.
+                    return .failed("\(conflict) Log out again to back up the latest.")
+                }
+
             case .chat(let chat):
                 var div = try div()
                 let today = today()
@@ -105,13 +118,18 @@ public struct PhoneJobs: Sendable {
                 } else {
                     return .failed("Finish setting up AZfit first.")
                 }
-                let result = try await div.chat(chat, data: data)
+                var result = try await div.chat(chat, data: data)
+                try Task.checkCancellation()
                 onRun("chat", result.run)
                 var ids: [UUID?] = result.checked.map { _ in nil }
                 if let store, profile != nil {
                     var saved = try store.record(result.checked, job: "chat", today: today)[...]
                     for (i, checked) in result.checked.enumerated() where checked.verdict != .refuse && !saved.isEmpty {
-                        ids[i] = saved.removeFirst().id
+                        let change = saved.removeFirst()
+                        ids[i] = change.id
+                        result.checked[i].item = change.proposal
+                        result.checked[i].notes = change.notes
+                        result.checked[i].verdict = change.status == .applied ? .apply : .propose
                     }
                     try store.save(result.output.remember.map { Memory(text: $0, source: .chat) })
                 }
@@ -120,6 +138,9 @@ public struct PhoneJobs: Sendable {
                         reply: result.output.reply, changes: result.checked, remember: result.output.remember, model: result.run.model,
                         saved: ids))
             }
+        } catch is CancellationError {
+            // The phone pressed Stop. The CLI was ended and nothing was saved.
+            return .failed(Answers.stopped)
         } catch let error as ClaudeError {
             return .failed(Self.describe(error))
         } catch {
@@ -130,10 +151,9 @@ public struct PhoneJobs: Sendable {
     /// Short enough for a chat bubble on the phone.
     static func describe(_ error: ClaudeError) -> String {
         switch error {
-        case .notInstalled: "Codex isn't installed on your Mac."
+        case .notInstalled(let account): "\(account.toolName) isn't installed on your Mac."
         case .timedOut: "Div took too long to answer. Try again."
-        case .failed(let message) where message.localizedCaseInsensitiveContains("log"):
-            "ChatGPT is signed out on your Mac. Sign in from the AZfit Bridge menu."
+        case .signedOut(let account, _): "\(account.name) is signed out on your Mac. Sign in from the AZfit Bridge menu."
         case .failed, .badOutput: "Div couldn't answer that time. Try again."
         }
     }

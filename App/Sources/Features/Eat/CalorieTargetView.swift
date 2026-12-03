@@ -21,7 +21,7 @@ struct CalorieTargetView: View {
         let undoable = history?.change.flatMap { $0.canUndo(at: .now) ? $0 : nil }
         let targets = try? store.dailyTargets(on: today)
         VStack(spacing: 0) {
-            TopBar(title: "Daily targets") {
+            TopBar(title: "Daily Targets") {
                 BackButton()
             } trailing: {
                 Button {
@@ -60,7 +60,7 @@ struct CalorieTargetView: View {
                         WeeklyChangeChart(weeks: weeks, profile: environment.profile, weightKg: weightKg, units: environment.units)
                             .padding(.top, 6)
 
-                        SectionLabel(text: "What Div looks at").padding(.top, 26)
+                        SectionLabel(text: "What Div Looks At").padding(.top, 26)
                         facts(snapshot).padding(.top, 12)
                     } else if history != nil {
                         Text(
@@ -80,7 +80,7 @@ struct CalorieTargetView: View {
             VStack(spacing: 10) {
                 if let undoable, let history, let previous = history.previous {
                     HStack(spacing: 10) {
-                        PrimaryButton(title: "Go back to \(previous.kcal.grouped)", style: .soft) { undo(undoable) }
+                        PrimaryButton(title: "Go Back to \(previous.kcal.grouped)", style: .soft) { undo(undoable) }
                         PrimaryButton(title: "Keep \(history.current.kcal.grouped)") { router.pop() }
                     }
                 }
@@ -112,7 +112,7 @@ struct CalorieTargetView: View {
                     if history.current.source == .div, let previous = history.previous {
                         WasValue(value: previous.kcal.grouped).font(.az(17)).monospacedDigit()
                     }
-                    SectionLabel(text: "kcal a day")
+                    SectionLabel(text: "kcal a Day")
                 }
                 .padding(.bottom, 6)
             }
@@ -160,12 +160,12 @@ struct CalorieTargetView: View {
     /// The daily values Eat measures micronutrients against.
     private func micronutrientGoals(_ goals: [Micronutrient: Double]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Micronutrients", note: "Daily values")
+            SectionHeader(title: "Micronutrients", note: "Daily Values")
             HairlineStack {
                 ForEach(Micronutrient.allCases) { micro in
                     HStack {
                         Text(micro.title).font(.az(15, .semibold))
-                        if micro.isLimit { Text("limit").font(.az(12.5, .semibold)).foregroundStyle(AZColor.faint) }
+                        if micro.isLimit { Text("Limit").font(.az(12.5, .semibold)).foregroundStyle(AZColor.faint) }
                         Spacer()
                         Text("\(micro.isLimit ? "under " : "")\(Int(goals[micro] ?? micro.dailyValue).grouped) \(micro.unit)")
                             .font(.az(15)).foregroundStyle(AZColor.muted).monospacedDigit()

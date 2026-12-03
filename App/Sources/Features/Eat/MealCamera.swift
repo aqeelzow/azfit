@@ -30,6 +30,16 @@ nonisolated final class MealCamera: NSObject, @unchecked Sendable {
         queue.async { if self.session.isRunning { self.session.stopRunning() } }
     }
 
+    /// ARKit needs exclusive access to the back camera before starting world tracking.
+    func releaseForScan() async {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                if self.session.isRunning { self.session.stopRunning() }
+                continuation.resume()
+            }
+        }
+    }
+
     /// The photo's file data (a JPEG), or nil if the camera couldn't take one.
     func capture(flash: Bool) async -> Data? {
         await withCheckedContinuation { continuation in

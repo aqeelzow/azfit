@@ -1,7 +1,10 @@
 import AZSync
 import Foundation
 
-public struct CodexCLI: ClaudeRunning {
+/// Runs jobs through the user's own Codex (`codex exec`), signed in with their ChatGPT account.
+public struct CodexCLI: AccountCLI {
+    public var account: DivAccount { .chatGPT }
+    public var signInArguments: [String] { ["login"] }
     public let executable: URL
     static let model = "gpt-6.2-astra"
 
@@ -12,7 +15,9 @@ public struct CodexCLI: ClaudeRunning {
                 "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex",
                 "/opt/homebrew/bin/codex", "/usr/local/bin/codex",
             ]
-        guard let path = candidates.first(where: FileManager.default.isExecutableFile(atPath:)) else { throw ClaudeError.notInstalled }
+        guard let path = candidates.first(where: FileManager.default.isExecutableFile(atPath:)) else {
+            throw ClaudeError.notInstalled(.chatGPT)
+        }
         return Self(executable: URL(filePath: path))
     }
 
@@ -69,7 +74,8 @@ public struct CodexCLI: ClaudeRunning {
                 let diagnostic = String(decoding: error, as: UTF8.self).components(separatedBy: .newlines).last {
                     $0.contains("ERROR") || $0.hasPrefix("Error")
                 }
-                throw ClaudeError.failed(diagnostic ?? "Codex exited with status \(code)")
+                let message = diagnostic ?? "Codex exited with status \(code)"
+                throw message.localizedCaseInsensitiveContains("log") ? ClaudeError.signedOut(.chatGPT, message) : .failed(message)
             }
             return ClaudeReply(
                 output: try Data(contentsOf: answer),

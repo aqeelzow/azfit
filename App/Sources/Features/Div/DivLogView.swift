@@ -19,7 +19,7 @@ struct DivLogView: View {
             TopBar(title: "Div's log") {
                 BackButton()
             } trailing: {
-                IconButton(systemImage: "brain", label: "What Div knows") { router.push(.memory) }
+                IconButton(systemImage: "bubble.left.and.bubble.right", label: "Chat with Div") { router.push(.chat) }
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
@@ -106,7 +106,9 @@ struct DivLogView: View {
     private func icon(_ change: PlanChange) -> String {
         switch change {
         case .setCalorieTarget, .setProteinTarget: "flame.fill"
-        case .setLoad, .changeVolume: "dumbbell.fill"
+        case .setLoad, .setPrescription, .setTargetRIR, .changeVolume: "dumbbell.fill"
+        case .renameMeal: "fork.knife"
+        case .addCustomExercise: "plus"
         case .swapExercise: "arrow.left.arrow.right"
         case .moveSession: "calendar"
         case .scheduleDeload: "arrow.down.right"
@@ -129,8 +131,8 @@ struct DivLogView: View {
                     .foregroundStyle(isOff ? AZColor.muted : AZColor.ink)
                     .monospacedDigit()
                 Text(isOff ? "Undone · back to how it was" : "\(reason) · \(when)").font(.az(13.5)).foregroundStyle(AZColor.muted)
+                    .lineLimit(1)
             }
-            .lineLimit(1)
             Spacer(minLength: 0)
             if change.canUndo(at: .now) {
                 PillButton(title: "Undo", style: .fill) { act { try environment.store.undo(change.id) } }

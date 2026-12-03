@@ -23,7 +23,7 @@
   },
   {
     "name": "get_food_log",
-    "description": "Meals between two dates with each day's totals (kcal, protein, carbs, fat) and whether the day was logged completely.",
+    "description": "Meals between two dates (each with its `id`, for `rename_meal`) with each day's totals (kcal, protein, carbs, fat) and whether the day was logged completely.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -40,6 +40,18 @@
       "type": "object",
       "properties": {
         "days": { "type": "integer", "description": "How many days back from today. Default 28.", "minimum": 1, "maximum": 365 }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "search_exercises",
+    "description": "Looks an exercise up in the exercise library (and the custom exercises already added). `match` is the one exercise the name means, spelled however it was written (DB, plurals, hyphens); `results` are the closest others. Use the library name from here in any change. Give `muscle` (for example biceps, lats, quads) with an empty query to list a muscle's exercises.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "query": { "type": "string", "description": "The exercise name, as the person said it." },
+        "muscle": { "type": "string", "description": "Only exercises that work this muscle (library muscle id such as biceps, lats, upper_chest)." }
       },
       "additionalProperties": false
     }

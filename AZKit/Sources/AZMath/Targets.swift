@@ -41,6 +41,24 @@ public enum Targets {
         public var kcal: Int
         /// The floor raised the target.
         public var heldAtFloor: Bool
+
+        /// Maintenance to the nearest 50, for showing the working. With no adjustment it is the target itself, so a
+        /// second rounding can't put them 50 apart.
+        public var shownMaintenance: Int {
+            goalAdjustment == 0 && !heldAtFloor ? kcal : Int((Double(maintenance) / 50).rounded()) * 50
+        }
+
+        /// What to show for the goal, so `shownMaintenance` plus this is the target. Held at the floor, it is the real
+        /// adjustment, since the floor decided the target instead.
+        public var shownAdjustment: Int { heldAtFloor ? goalAdjustment : kcal - shownMaintenance }
+    }
+
+    /// Ages onboarding takes.
+    public static let plausibleAge = 14...99
+
+    /// A typed age. Nil until it is a whole number in `plausibleAge`, so "3" on the way to "30" means nothing yet.
+    public static func age(typed text: String) -> Int? {
+        Int(text.trimmingCharacters(in: .whitespaces)).flatMap { plausibleAge.contains($0) ? $0 : nil }
     }
 
     /// A first calorie target: BMR × 1.5 (lightly active plus training), then the goal's pace
@@ -133,6 +151,19 @@ public enum Targets {
             proteinG: Int((k * Double(split.protein) / 100 / MealMath.kcalPerGram.protein).rounded()),
             carbsG: Int((k * Double(split.carbs) / 100 / MealMath.kcalPerGram.carbs).rounded()),
             fatG: Int((k * Double(split.fat) / 100 / MealMath.kcalPerGram.fat).rounded()))
+    }
+
+    /// The split that grams already make of `kcal`, rounded to whole percents that add up to 100. Carbs left out are
+    /// what's left after protein and fat. Nil without calories.
+    public static func split(kcal: Int, proteinG: Int?, carbsG: Int?, fatG: Int?) -> MacroSplit? {
+        guard kcal > 0 else { return nil }
+        let k = Double(kcal)
+        let protein = (Double(proteinG ?? 0) * MealMath.kcalPerGram.protein / k * 100).rounded()
+        let fat = (Double(fatG ?? 0) * MealMath.kcalPerGram.fat / k * 100).rounded()
+        let carbs = carbsG.map { (Double($0) * MealMath.kcalPerGram.carbs / k * 100).rounded() } ?? max(0, 100 - protein - fat)
+        // Rounding can leave the three a point off 100: carbs take the difference.
+        let fixedCarbs = max(0, carbs + (100 - protein - fat - carbs))
+        return MacroSplit(protein: Int(protein), carbs: Int(fixedCarbs), fat: Int(fat))
     }
 
     /// Whether protein, carbs and fat add up to `kcal` (within 2%, and at least 10 kcal).

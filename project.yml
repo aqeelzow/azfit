@@ -38,6 +38,8 @@ targets:
       - path: App/Sources
       - path: App/Resources
       - path: App/Shared
+      # Depth Anything V2 Small, compiled to a .mlmodelc at build time (D-048).
+      - path: App/Models
     dependencies:
       - package: AZKit
         products: [AZModel, AZMath, AZStore, AZSync]
@@ -48,6 +50,7 @@ targets:
       properties:
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
+        com.apple.security.application-groups: [group.com.azfit.app]
     info:
       path: App/Info.plist
       properties:
@@ -59,16 +62,19 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIAppFonts: [Figtree-Variable.ttf] # resources are flattened into the bundle root
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: AZfit uses the camera to photograph meals and to scan your body with LiDAR.
+        NSCameraUsageDescription: AZfit uses the camera to photograph meals, scan barcodes and pairing codes, and take body scans. Body scans stay on this iPhone.
         NSPhotoLibraryUsageDescription: Pick a meal photo to log it.
         NSHealthShareUsageDescription: AZfit reads only the Health categories you turn on, such as weight, sleep and steps, to adjust your plan.
         NSHealthUpdateUsageDescription: AZfit can save workouts and weigh-ins to Health if you turn that on.
-        NSLocalNetworkUsageDescription: AZfit talks to the AZfit Bridge on your Mac to run Div with your own Claude account.
+        NSLocalNetworkUsageDescription: AZfit talks to the AZfit Bridge on your Mac to run Div with your own Claude or ChatGPT account.
         NSBonjourServices: [_azfit-bridge._tcp]
         # A pairing code is also a link, so scanning the bridge's QR code with the Camera app opens AZfit and pairs.
         CFBundleURLTypes:
           - CFBundleURLName: com.azfit.pair
             CFBundleURLSchemes: [azfit-pair]
+          # The workout Live Activity's X opens azfit://workout/end to ask "End this workout?" (D-043).
+          - CFBundleURLName: com.azfit.app
+            CFBundleURLSchemes: [azfit]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.azfit.app
@@ -76,6 +82,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_PREVIEWS: YES
+        COREML_CODEGEN_LANGUAGE: None # the model is loaded by URL in FoodDepthModel
 
   AZfitWidgets:
     type: app-extension
@@ -83,6 +90,16 @@ targets:
     sources:
       - path: App/Widgets
       - path: App/Shared
+      # Div's tile on the Live Activity, drawn by the app's own code (D-043).
+      - path: App/Sources/DesignSystem/Components/DivAvatar.swift
+      - path: App/Sources/DesignSystem/Tokens.swift
+    dependencies:
+      - package: AZKit
+        products: [AZMath]
+    entitlements:
+      path: App/Widgets/AZfitWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.azfit.app]
     info:
       path: App/Widgets/Info.plist
       properties:
@@ -134,7 +151,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.azfit.bridge
         ENABLE_HARDENED_RUNTIME: YES
-        # Not sandboxed: the bridge runs the user's `claude` CLI. See docs/decisions.md D-007.
+        # Not sandboxed: the bridge runs the user's `claude` or `codex` CLI. See docs/decisions.md D-007.
         ENABLE_APP_SANDBOX: NO
 
 schemes:

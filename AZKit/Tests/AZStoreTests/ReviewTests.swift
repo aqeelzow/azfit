@@ -29,7 +29,7 @@ import Testing
         let (store, workout) = try pushedTwice()
         let report = try #require(try store.sessionReport(workout.id))
         #expect(report.sessionName == "Push")
-        #expect(report.exercises.map(\.exercise) == ["Barbell bench press", "Triceps pushdown"])
+        #expect(report.exercises.map(\.exercise) == ["Barbell Bench Press", "Triceps Pushdown"])
         let bench = report.exercises[0]
         #expect(bench.prescribed.sets == 3 && bench.prescribed.repMin == 6 && bench.prescribed.repMax == 8)
         // No planned load yet, so what was lifted is the starting point.
@@ -155,7 +155,7 @@ import Testing
         // Week ending Nov 22: bench on Nov 16 this week, and first in the window on Nov 9.
         let s = try #require(try store.weeklySnapshot(weekEnding: "2026-11-22"))
         let bench = try #require(s.lifts.first)
-        #expect(bench.name == "Barbell bench press")
+        #expect(bench.name == "Barbell Bench Press")
         #expect(bench.e1rmNow == Strength.e1rm(loadKg: 72.5, reps: 8, rir: 2).rounded())
         #expect(bench.e1rmWindowStart == Strength.e1rm(loadKg: 70, reps: 8, rir: 2).rounded())
         #expect(bench.avgRir == 2)

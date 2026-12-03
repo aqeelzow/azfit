@@ -10,7 +10,7 @@ struct MicroGoalsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Micronutrient goals").font(.az(20, .heavy))
+                Text("Micronutrient Goals").font(.az(20, .heavy))
                 Spacer()
                 PillButton(title: "Done", style: .dark) { dismiss() }
             }
@@ -21,7 +21,7 @@ struct MicroGoalsView: View {
                 }
             }
             .scrollIndicators(.hidden)
-            PillButton(title: "Reset all to daily values", style: .fill) { goals = [:] }
+            PillButton(title: "Reset All to Daily Values", style: .fill) { goals = [:] }
         }
         .padding(20)
         .azScreen()
@@ -31,7 +31,7 @@ struct MicroGoalsView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(micro.title).font(.az(15.5, .bold))
-                Text(micro.isLimit ? "Keep under" : "Goal").font(.az(13)).foregroundStyle(AZColor.muted)
+                Text(micro.isLimit ? "Keep Under" : "Goal").font(.az(13)).foregroundStyle(AZColor.muted)
             }
             Spacer(minLength: 8)
             TextField(

@@ -21,7 +21,7 @@ struct SignInView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            TopBar(title: "Sign in") {
+            TopBar(title: "Sign In") {
                 BackButton()
             } trailing: {
                 Color.clear.frame(width: 44, height: 44)
@@ -37,7 +37,7 @@ struct SignInView: View {
                             Text("There's no one on this Mac yet. Go back and start fresh instead.")
                                 .font(.az(15)).foregroundStyle(AZColor.muted)
                         } else {
-                            SectionLabel(text: "Who's signing in?")
+                            SectionLabel(text: "Who's Signing In?")
                             HairlineStack {
                                 ForEach(people) { person in row(person) }
                             }
@@ -54,6 +54,8 @@ struct SignInView: View {
                 .padding(.bottom, 24)
             }
             .scrollIndicators(.hidden)
+            // Only a long list of people, or very large text, scrolls.
+            .scrollBounceBehavior(.basedOnSize)
         }
         .azScreen()
         .navigationBarBackButtonHidden()
@@ -66,7 +68,7 @@ struct SignInView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(person.name ?? "\(Self.goal(person.goal)), \(person.trainingDays) days a week").font(.az(16.5, .bold))
+                    Text(person.name ?? "\(Self.goal(person.goal)), \(person.trainingDays) Days a Week").font(.az(16.5, .bold))
                     Text(Self.detail(person)).font(.az(13.5)).foregroundStyle(AZColor.muted)
                 }
                 Spacer(minLength: 8)

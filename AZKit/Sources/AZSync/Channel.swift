@@ -35,7 +35,7 @@ public enum ChannelSecurity {
         let tcp = NWProtocolTCP.Options()
         tcp.enableKeepalive = true
         tcp.keepaliveIdle = 15
-        tcp.connectionTimeout = 10
+        tcp.connectionTimeout = 5
         let parameters = NWParameters(tls: tls, tcp: tcp)
         parameters.includePeerToPeer = true
         return parameters
@@ -70,6 +70,7 @@ public final class Channel: Sendable {
     private struct State {
         var buffer = FrameBuffer()
         var started = false
+        var began = false
         var ready: CheckedContinuation<Void, any Error>?
     }
 
@@ -78,12 +79,24 @@ public final class Channel: Sendable {
         (messages, continuation) = AsyncThrowingStream.makeStream()
     }
 
-    /// Connects (or accepts) and waits until the TLS handshake is done.
+    /// Connects (or accepts) and waits until the TLS handshake is done. Cancelling the task closes the connection and
+    /// throws, so a connection that lost a race never lingers.
     public func start() async throws {
-        try await withCheckedThrowingContinuation { (ready: CheckedContinuation<Void, any Error>) in
-            state.withLock { $0.ready = ready }
-            connection.stateUpdateHandler = { [weak self] in self?.handle($0) }
-            connection.start(queue: queue)
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (ready: CheckedContinuation<Void, any Error>) in
+                connection.stateUpdateHandler = { [weak self] in self?.handle($0) }
+                state.withLock { state in
+                    state.ready = ready
+                    state.began = true
+                    connection.start(queue: queue)
+                }
+                // Cancelled before the connection began: the cancellation handler had nothing to close yet.
+                if Task.isCancelled { connection.cancel() }
+            }
+        } onCancel: {
+            state.withLock { state in
+                if state.began { connection.cancel() }
+            }
         }
     }
 

@@ -38,7 +38,7 @@ struct FoodDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if !food.detail.isEmpty { SectionLabel(text: food.detail) }
-                    Text(food.name).font(.az(30, .heavy)).tracking(-0.7).padding(.top, 2)
+                    Text(food.displayName).font(.az(30, .heavy)).tracking(-0.7).padding(.top, 2)
 
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(Int((nutrients?.kcal ?? 0).rounded()).grouped).font(.az(52, .heavy)).tracking(-2).monospacedDigit()
@@ -148,7 +148,7 @@ struct FoodDetailView: View {
 
     /// The person's goal for a micronutrient today.
     private func goal(_ micro: Micronutrient) -> Double {
-        (try? environment.store.dailyTargets(on: environment.today))?.microGoals[micro] ?? micro.dailyValue
+        (try? environment.store.dailyTargets(on: environment.logDay))?.microGoals[micro] ?? micro.dailyValue
     }
 
     /// Keeps the same amount of food: 1 serving of 60 g becomes 60 g.
@@ -164,9 +164,9 @@ struct FoodDetailView: View {
     }
 
     private func log() {
-        guard let value, let meal = food.meal(value, unit, day: environment.today, slot: slot) else { return }
+        guard let value, let meal = food.meal(value, unit, day: environment.logDay, at: environment.logTime(), slot: slot) else { return }
         var named = meal
-        named.name = "\(food.name), \(food.amountLabel(value, unit))"
+        named.name = "\(food.displayName), \(food.amountLabel(value, unit))"
         do {
             try environment.store.logMeal(named)
             environment.changed()

@@ -169,8 +169,11 @@ public struct WeeklySnapshot: Codable, Sendable, Equatable {
         public var repRange: String
         /// Sessions in a row where every set reached the top of the range.
         public var hitTopOfRangeSessions: Int
+        /// Reps to leave in the tank. Nil is the default, 2.
+        public var targetRir: Double?
 
-        public init(exercise: String, loadKg: Double, repRange: String, hitTopOfRangeSessions: Int) {
+        public init(exercise: String, loadKg: Double, repRange: String, hitTopOfRangeSessions: Int, targetRir: Double? = nil) {
+            self.targetRir = targetRir
             self.exercise = exercise
             self.loadKg = loadKg
             self.repRange = repRange

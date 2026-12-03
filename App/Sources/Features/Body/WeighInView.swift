@@ -20,7 +20,7 @@ struct WeighInView: View {
         let latest = try? environment.store.latestWeighIn()
         let weight = try? environment.store.weight(today: environment.today)
         VStack(spacing: 0) {
-            TopBar(title: "Weigh in", subtitle: AppEnvironment.caption(environment.today)) {
+            TopBar(title: "Weigh In", subtitle: AppEnvironment.caption(environment.today)) {
                 BackButton()
             } trailing: {
                 Color.clear.frame(width: 44, height: 44)
@@ -54,13 +54,13 @@ struct WeighInView: View {
                     }
                     .frame(minHeight: 60)
                     .padding(.top, 14)
-                    healthRow.padding(.top, 4)
+                    HealthRow().padding(.top, 4)
                     if let latest {
-                        SectionHeader(title: "Last time").padding(.top, 30)
+                        SectionHeader(title: "Last Time").padding(.top, 30)
                         HairlineStack {
                             row("Weighed", units.bodyWeight(latest.kg), note: AppEnvironment.caption(latest.day))
                             if let weight, let change = weight.changeKg, weight.days > 0 {
-                                row("Trend", Self.signed(change, units), note: "over \(weight.days) days")
+                                row("Trend", Self.signed(change, units), note: "Over \(weight.days) Days")
                             }
                         }
                         .padding(.top, 6)
@@ -73,7 +73,7 @@ struct WeighInView: View {
             .scrollIndicators(.hidden)
         }
         .safeAreaInset(edge: .bottom) {
-            PrimaryButton(title: "Save weigh-in") { save() }
+            PrimaryButton(title: "Save Weigh-In") { save() }
                 .disabled(typedKg == nil)
                 .opacity(typedKg == nil ? 0.4 : 1)
                 .padding(.horizontal, AZSpacing.gutter)
@@ -82,38 +82,6 @@ struct WeighInView: View {
         }
         .azScreen()
         .onAppear { focus = .main }
-    }
-
-    /// Apple Health: connect it, or say it's reading from it.
-    @ViewBuilder
-    private var healthRow: some View {
-        let health = environment.health
-        if health.isAvailable {
-            HStack(spacing: 12) {
-                IconTile(systemImage: "heart.fill", size: 40, foreground: AZColor.ink, background: AZColor.fill)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Apple Health").font(.az(16, .bold))
-                    Text(healthNote(health)).font(.az(13.5)).foregroundStyle(AZColor.muted).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                if health.isConnected {
-                    PillButton(title: health.isSyncing ? "Reading" : "Sync", style: .fill) { environment.syncHealth(allHistory: true) }
-                        .disabled(health.isSyncing)
-                } else {
-                    PillButton(title: "Connect", style: .dark) { environment.connectHealth() }
-                }
-            }
-            .frame(minHeight: 64)
-        }
-    }
-
-    private func healthNote(_ health: HealthWeights) -> String {
-        if let problem = health.problem { return problem }
-        guard health.isConnected else { return "Bring in weigh-ins from a smart scale or other apps" }
-        if let added = health.lastAdded {
-            return added == 0 ? "Up to date. New weights come in when you open the app" : "Brought in \(added) new"
-        }
-        return "Weights come in when you open the app"
     }
 
     private var typedKg: Double? { environment.units.bodyWeightKg(typed: main, pounds: pounds) }

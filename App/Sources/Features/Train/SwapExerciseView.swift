@@ -46,7 +46,7 @@ struct SwapExerciseView: View {
                     }
 
                     if !closest.isEmpty, query.isEmpty {
-                        SectionHeader(title: "Same muscles", note: "Closest first").padding(.top, 26)
+                        SectionHeader(title: "Same Muscles", note: "Closest First").padding(.top, 26)
                         HairlineStack {
                             ForEach(closest) { row($0, inPlan: inPlan.contains($0.id)) }
                         }
@@ -92,7 +92,7 @@ struct SwapExerciseView: View {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold)).foregroundStyle(AZColor.muted)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Clear search")
+                .accessibilityLabel("Clear Search")
             }
         }
         .padding(.horizontal, 16)
@@ -129,7 +129,7 @@ struct SwapExerciseView: View {
                 }
                 Spacer(minLength: 0)
                 if inPlan {
-                    Text("In your plan").font(.az(13, .bold)).foregroundStyle(AZColor.muted)
+                    Text("In Your Plan").font(.az(13, .bold)).foregroundStyle(AZColor.muted)
                         .padding(.horizontal, 9).padding(.vertical, 3)
                         .background(AZColor.fill, in: .rect(cornerRadius: 8, style: .continuous))
                         .fixedSize()

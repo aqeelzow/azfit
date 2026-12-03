@@ -78,7 +78,7 @@ private func started() throws -> AZStore {
         let thursday = "2026-11-26"
         let legs = try #require(try store.todaySession(today: thursday))
         #expect(legs.session.name == "Legs")
-        #expect(legs.lines.first?.name == "Back squat")
+        #expect(legs.lines.first?.name == "Back Squat")
         #expect(legs.lines.first?.prescription == "3 × 6-8")
         #expect(legs.minutes > 0)
         #expect(try store.todaySession(today: wednesday) == nil)
@@ -104,6 +104,15 @@ private func started() throws -> AZStore {
         #expect(week.first { $0.day == friday.day }?.state == .done)
         #expect(week.first { $0.day == thursday }?.state == .today)
         #expect(week.first { $0.day == thursday }?.sessionID == legs.session.id)
+    }
+
+    @Test func aRestDayIsDoneOnlyOnceItsWorkoutIsFinished() throws {
+        let store = try started()
+        let pull = try #require(try store.plan().first { $0.session.name == "Pull" }?.session)
+        let workout = try store.startWorkout(pull, today: wednesday)
+        #expect(try store.week(today: wednesday).first { $0.day == wednesday }?.state == .today)
+        try store.finishWorkout(workout.id)
+        #expect(try store.week(today: wednesday).first { $0.day == wednesday }?.state == .done)
     }
 
     @Test func otherWeeksShowTheirOwnSessions() throws {
@@ -168,6 +177,26 @@ private func started() throws -> AZStore {
         #expect(weight.trend.count == 3)
         #expect((weight.changeKg ?? 0) < 0)
         #expect(weight.days == 2)
+    }
+
+    @Test func scaleWeightIsTheRawReadings() {
+        let summary = WeightSummary(
+            trend: [90, 81, 80.8], trendDays: ["a", "b", "c"], readingsKg: [90, 81, 80.2], trendSegments: [0, 1, 1])
+        #expect(summary.latestReadingKg == 80.2)
+        #expect(summary.scaleChangeKg == -0.8)
+        #expect(WeightSummary(trend: [80], readingsKg: [80], trendSegments: [0]).scaleChangeKg == nil)
+        #expect(WeightSummary().latestReadingKg == nil)
+    }
+
+    @Test func dailyIntakeSumsEachDayAndSkipsRemovedAndEmptyDays() throws {
+        let store = try started()
+        try store.save(
+            Meal(day: wednesday, name: "Oats", kcal: 400, proteinG: 20, carbsG: 60, fatG: 8, source: .typed),
+            Meal(day: wednesday, name: "Eggs", kcal: 200, proteinG: 15, carbsG: 1, fatG: 10, source: .typed),
+            Meal(day: wednesday, name: "Gone", kcal: 900, proteinG: 0, carbsG: 0, fatG: 0, source: .typed, removed: true),
+            Meal(day: "2026-11-01", name: "Old", kcal: 500, proteinG: 30, carbsG: 0, fatG: 0, source: .typed))
+        let intake = try store.dailyIntake(since: "2026-11-20")
+        #expect(intake == [wednesday: DailyIntake(kcal: 600, proteinG: 35)])
     }
 
     @Test func volumeCreditsEachMuscleByShare() throws {

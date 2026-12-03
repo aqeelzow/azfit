@@ -1,3 +1,4 @@
+import AZMath
 import AZModel
 import SwiftUI
 
@@ -47,29 +48,106 @@ struct HeightPicker: View {
     }
 }
 
+/// The boxes on About You that take typing. One focus for the page, so there is one keyboard Done button.
+enum AboutField: Hashable { case age, weight, weightPounds }
+
+extension View {
+    /// The filled box a stepper's value sits in. One width, so the minus and plus buttons line up down the page.
+    func stepperValueBox() -> some View { modifier(StepperValueBox()) }
+}
+
+private struct StepperValueBox: ViewModifier {
+    @ScaledMetric private var width: CGFloat = 132
+
+    func body(content: Content) -> some View {
+        content
+            .font(.az(16, .bold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .padding(.horizontal, 6)
+            .frame(width: min(width, 150))
+            .frame(minHeight: 40)
+            .background(AZColor.fill, in: .rect(cornerRadius: 12, style: .continuous))
+            .contentShape(.rect)
+    }
+}
+
+/// A number field as wide as what it shows (the text, or the hint while empty), so it centres with its unit.
+private struct HuggingField: View {
+    @Binding var text: String
+    var hint: String
+    var field: AboutField
+    var focus: FocusState<AboutField?>.Binding
+    var keyboard: UIKeyboardType
+
+    var body: some View {
+        Text(text.isEmpty ? hint : text)
+            .fixedSize()
+            .hidden()
+            // Room for the cursor.
+            .padding(.horizontal, 3)
+            .frame(minWidth: 16, minHeight: 40)
+            .overlay {
+                TextField("", text: $text, prompt: Text(hint).foregroundStyle(AZColor.faint))
+                    .keyboardType(keyboard)
+                    .multilineTextAlignment(.center)
+                    .focused(focus, equals: field)
+            }
+    }
+}
+
+/// Age typed in years. A number outside 14 to 99 is ignored until it is inside. Tapping in clears the box, with the
+/// current age as a hint; leaving it empty keeps that age.
+struct AgeField: View {
+    @Binding var age: Int
+    var focus: FocusState<AboutField?>.Binding
+
+    @State private var text = ""
+    /// The age when typing started, kept whenever what's typed isn't an age ("150" must not leave 15 behind).
+    @State private var before = 0
+
+    private var focused: Bool { focus.wrappedValue == .age }
+
+    var body: some View {
+        HuggingField(text: $text, hint: "\(age)", field: .age, focus: focus, keyboard: .numberPad)
+            .stepperValueBox()
+            .onTapGesture { focus.wrappedValue = .age }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Age")
+            .onAppear { text = "\(age)" }
+            .onChange(of: age) { if !focused { text = "\(age)" } }
+            .onChange(of: focused) {
+                if focused { before = age }
+                text = focused ? "" : "\(age)"
+            }
+            .onChange(of: text) { if focused { age = Targets.age(typed: text) ?? before } }
+    }
+}
+
 /// Body weight typed in the person's units: one box for kilograms or pounds, or stone and pounds for British. A
 /// number that isn't a plausible body weight is ignored until it is one. Tapping in clears the box, with the current
 /// weight as a hint; leaving it empty keeps that weight.
 struct BodyWeightField: View {
     @Binding var kg: Double
     var units: UnitSystem
+    var focus: FocusState<AboutField?>.Binding
 
     @State private var main = ""
     @State private var pounds = ""
-    @FocusState private var focused: Bool
+
+    private var focused: Bool { focus.wrappedValue == .weight || focus.wrappedValue == .weightPounds }
 
     var body: some View {
-        HStack(spacing: 4) {
-            box($main, hint: hints.main, width: units.bodyWeight == .stone ? 36 : 64)
-            Text(units.bodyWeight == .stone ? "st" : units.bodyWeight.rawValue).font(.az(14, .bold)).foregroundStyle(AZColor.muted)
+        HStack(spacing: 2) {
+            box($main, hint: hints.main, field: .weight)
+            unit(units.bodyWeight == .stone ? "st" : units.bodyWeight.rawValue)
             if units.bodyWeight == .stone {
-                box($pounds, hint: hints.pounds, width: 36)
-                Text("lb").font(.az(14, .bold)).foregroundStyle(AZColor.muted)
+                box($pounds, hint: hints.pounds, field: .weightPounds).padding(.leading, 3)
+                unit("lb").onTapGesture { focus.wrappedValue = .weightPounds }
             }
         }
-        .frame(minWidth: 92, minHeight: 40)
-        .padding(.horizontal, 6)
-        .background(AZColor.fill, in: .rect(cornerRadius: 12, style: .continuous))
+        .stepperValueBox()
+        .onTapGesture { focus.wrappedValue = .weight }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Weight")
         .onAppear(perform: fill)
@@ -84,26 +162,21 @@ struct BodyWeightField: View {
                 fill()
             }
         }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button("Done") { focused = false }.font(.az(16, .bold))
-            }
-        }
     }
 
     private var hints: (main: String, pounds: String) { units.bodyWeightFields(kg) }
 
-    private func box(_ text: Binding<String>, hint: String, width: CGFloat) -> some View {
-        TextField("", text: text, prompt: Text(hint).foregroundStyle(AZColor.faint))
-            .keyboardType(.decimalPad)
-            .multilineTextAlignment(.trailing)
-            .font(.az(16, .bold))
-            .monospacedDigit()
-            .frame(width: width)
-            .focused($focused)
+    private func unit(_ name: String) -> some View {
+        Text(name).font(.az(14, .bold)).foregroundStyle(AZColor.muted).frame(minHeight: 40).contentShape(.rect)
+    }
+
+    private func box(_ text: Binding<String>, hint: String, field: AboutField) -> some View {
+        HuggingField(text: text, hint: hint, field: field, focus: focus, keyboard: .decimalPad)
             .onChange(of: text.wrappedValue) {
-                if focused, let value = units.bodyWeightKg(typed: main, pounds: pounds) { kg = value }
+                guard focused else { return }
+                // Only the pounds typed: the stone shown as a hint stays.
+                let stone = main.isEmpty && !pounds.isEmpty ? hints.main : main
+                if let value = units.bodyWeightKg(typed: stone, pounds: pounds) { kg = value }
             }
     }
 

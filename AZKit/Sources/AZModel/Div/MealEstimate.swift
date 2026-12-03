@@ -2,6 +2,18 @@ import Foundation
 
 // The meal photo estimate (Div/prompts/jobs/estimate-meal.md).
 
+public struct MealVolume: Codable, Sendable, Equatable {
+    public var lowMl: Double
+    public var highMl: Double
+    public var foodAreaCm2: Double
+
+    public init(lowMl: Double, highMl: Double, foodAreaCm2: Double) {
+        self.lowMl = lowMl
+        self.highMl = highMl
+        self.foodAreaCm2 = foodAreaCm2
+    }
+}
+
 public struct MealPhotoRequest: Codable, Sendable, Equatable {
     public enum MediaType: String, Codable, Sendable {
         case jpeg = "image/jpeg"
@@ -26,6 +38,7 @@ public struct MealPhotoRequest: Codable, Sendable, Equatable {
     public var plateDiameterCm: Double?
     /// From a kitchen scale, food only. The most accurate input there is.
     public var foodWeightG: Double?
+    public var volume: MealVolume?
     public var mealTime: String?
     /// Favorites and recent meals, so the same meal is logged the same way.
     public var similarMeals: [SimilarMeal]?
@@ -50,13 +63,14 @@ public struct MealPhotoRequest: Codable, Sendable, Equatable {
 
     public init(
         photo: Data, mediaType: MediaType, note: String? = nil, plateDiameterCm: Double? = nil, foodWeightG: Double? = nil,
-        mealTime: String? = nil, similarMeals: [SimilarMeal]? = nil
+        volume: MealVolume? = nil, mealTime: String? = nil, similarMeals: [SimilarMeal]? = nil
     ) {
         self.photo = photo
         self.mediaType = mediaType
         self.note = note
         self.plateDiameterCm = plateDiameterCm
         self.foodWeightG = foodWeightG
+        self.volume = volume
         self.mealTime = mealTime
         self.similarMeals = similarMeals
     }
@@ -133,11 +147,13 @@ public struct MealTotals: Codable, Sendable, Equatable {
 
 /// The person's answer to Div's follow-up question ("Was there dressing?"), to revise an estimate without the photo.
 public struct MealRevisionRequest: Codable, Sendable, Equatable {
+    public var volume: MealVolume?
     public var previous: MealEstimate
     public var question: String
     public var answer: String
 
-    public init(previous: MealEstimate, question: String, answer: String) {
+    public init(previous: MealEstimate, question: String, answer: String, volume: MealVolume? = nil) {
+        self.volume = volume
         self.previous = previous
         self.question = question
         self.answer = answer

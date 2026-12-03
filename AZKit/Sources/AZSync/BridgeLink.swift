@@ -43,28 +43,55 @@ public final class BridgeLink: Sendable {
         (events, eventSink) = AsyncStream.makeStream()
     }
 
-    /// Finds the bridge (Bonjour first, then the addresses in the pairing code), connects, says hello and returns
-    /// the bridge's status.
+    /// Connects to the bridge and says hello, returning its status. The addresses in the pairing code are tried at once
+    /// while Bonjour searches; once Bonjour finds the bridge that is tried too. The first to answer wins and the rest
+    /// are closed.
     public func connect(searchFor: Duration = .seconds(4)) async throws -> BridgeStatus {
-        let parameters = ChannelSecurity.parameters(keys: [ChannelSecurity.Key(code)])
-        var candidates: [NWEndpoint] = []
-        if let found = await Self.find(bridgeID: code.bridgeID, within: searchFor) { candidates.append(found) }
-        candidates += code.hosts.compactMap { host in
-            NWEndpoint.Port(rawValue: code.port).map { NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: $0) }
+        let claim = Claim()
+        let code = code
+        var attempts: [@Sendable () async throws -> BridgeStatus] = []
+        attempts.append { [self] in
+            guard let found = await Self.find(bridgeID: code.bridgeID, within: searchFor) else {
+                throw Failure.notFound(code.bridgeName)
+            }
+            return try await attempt(found, claim: claim)
         }
-
-        var lastError: any Error = Failure.notFound(code.bridgeName)
-        for endpoint in candidates {
-            let channel = Channel(NWConnection(to: endpoint, using: parameters))
-            do {
-                try await channel.start()
-                return try await greet(channel)
-            } catch {
-                channel.close()
-                lastError = error
+        if let port = NWEndpoint.Port(rawValue: code.port) {
+            for host in code.hosts {
+                attempts.append { [self] in
+                    try await attempt(.hostPort(host: NWEndpoint.Host(host), port: port), claim: claim)
+                }
             }
         }
-        throw lastError
+        // Each attempt gets a hard limit: an address that never resolves (a .local name off its network) mustn't hold
+        // the connection in "connecting".
+        let limit = searchFor + .seconds(6)
+        let bounded = attempts.map { attempt in
+            { @Sendable in try await Race.within(limit, orThrow: Failure.notFound(code.bridgeName), attempt) }
+        }
+        return try await Race.firstSuccess(bounded)
+    }
+
+    /// Only one attempt may take over the link, even if two finish their hello together.
+    private final class Claim: Sendable {
+        private let taken = Mutex(false)
+        func take() -> Bool {
+            taken.withLock { state in
+                defer { state = true }
+                return !state
+            }
+        }
+    }
+
+    private func attempt(_ endpoint: NWEndpoint, claim: Claim) async throws -> BridgeStatus {
+        let channel = Channel(NWConnection(to: endpoint, using: ChannelSecurity.parameters(keys: [ChannelSecurity.Key(code)])))
+        do {
+            try await channel.start()
+            return try await greet(channel, claim: claim)
+        } catch {
+            channel.close()
+            throw error
+        }
     }
 
     /// Sends a job and waits for the bridge's answer.
@@ -78,23 +105,38 @@ public final class BridgeLink: Sendable {
             guard let channel = state.channel else { throw Failure.disconnected(state.closedReason ?? "Not connected.") }
             return channel
         }
-        return try await withCheckedThrowingContinuation { continuation in
-            state.withLock { $0.pending[request.id] = continuation }
-            Task {
-                do { try await channel.send(.request(request)) } catch { fail(request.id, error) }
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                state.withLock { $0.pending[request.id] = continuation }
+                // Cancelled before the continuation was waiting: the handler found nothing to fail, so do it here.
+                if Task.isCancelled { return fail(request.id, CancellationError()) }
+                Task {
+                    do { try await channel.send(.request(request)) } catch { fail(request.id, error) }
+                }
             }
+        } onCancel: {
+            cancel(request.id)
         }
+    }
+
+    /// Stops waiting for the answer to `id` (it throws `CancellationError`) and tells the bridge to stop the job.
+    /// Cancelling the task that called `ask` does this too.
+    public func cancel(_ id: UUID) {
+        fail(id, CancellationError())
+        guard let channel = state.withLock({ $0.channel }) else { return }
+        Task { try? await channel.send(.cancel(id)) }
     }
 
     public func close() {
         state.withLock { $0.channel }?.close()
     }
 
-    private func greet(_ channel: Channel) async throws -> BridgeStatus {
+    private func greet(_ channel: Channel, claim: Claim) async throws -> BridgeStatus {
         try await channel.send(.hello(Hello(phoneName: phoneName, pairingID: code.pairingID)))
         var messages = channel.messages.makeAsyncIterator()
         guard case .status(let status) = try await messages.next() else { throw Failure.disconnected("The bridge didn't answer.") }
         guard status.wireVersion >= WireVersion.current else { throw Failure.olderBridge }
+        guard claim.take() else { throw CancellationError() }
         state.withLock { $0.channel = channel }
         eventSink.yield(.status(status))
         Task { await read(&messages) }
@@ -111,7 +153,7 @@ public final class BridgeLink: Sendable {
                 case .response(let response):
                     let waiting = state.withLock { $0.pending.removeValue(forKey: response.id) }
                     waiting?.resume(returning: response.outcome)
-                case .hello, .request:
+                case .hello, .request, .cancel:
                     break
                 }
             }
@@ -157,7 +199,11 @@ public final class BridgeLink: Sendable {
             sink.finish()
         }
         var iterator = found.makeAsyncIterator()
-        let endpoint = await iterator.next() ?? nil
+        let endpoint = await withTaskCancellationHandler {
+            await iterator.next() ?? nil
+        } onCancel: {
+            sink.finish()
+        }
         timer.cancel()
         browser.cancel()
         return endpoint

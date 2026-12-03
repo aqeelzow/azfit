@@ -8,6 +8,7 @@ The app learns each person's maintenance from their weight trend, so **being con
 
 - If the meal matches one in `similar_meals`, reuse that meal's numbers (adjusted only for a clearly different portion) and put its name in `matched_similar_meal`. Otherwise leave `matched_similar_meal` empty.
 - If `food_weight_g` is given, it is the weight of all the food on the plate from a kitchen scale. Make the item weights add up to it.
+- When `volume` is present, use its low_ml and high_ml and the food footprint in food_area_cm2 as a portion check. Identify foods from the photo and words, using the density of each food to relate volume to mass. A wide scan range cannot raise confidence. A typed kitchen-scale weight takes precedence.
 - If `plate_diameter_cm` is given, use the plate as the ruler for portion sizes.
 - The person's `note` overrides what you see. "Half the rice" means half the rice.
 

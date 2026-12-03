@@ -1,0 +1,42 @@
+{
+  "name": "mid-workout-failure",
+  "description": "Asked between sets whether to go to failure: a short answer from the workout, no change.",
+  "data": "data.json",
+  "request": {
+    "message": "Should I go to failure?",
+    "history": [],
+    "workout": {
+      "session": "Push",
+      "exercise": "Overhead press",
+      "lift_unit": "kg",
+      "sets": 3,
+      "rep_min": 6,
+      "rep_max": 8,
+      "target_rir": 2,
+      "planned_load": "50 kg",
+      "done": [
+        {
+          "load": "50 kg",
+          "reps": 8,
+          "rir": 2
+        },
+        {
+          "load": "50 kg",
+          "reps": 7,
+          "rir": 1
+        }
+      ],
+      "next_load": "50 kg",
+      "next_load_from": "your coaching today",
+      "next_reps": 7,
+      "coaching": "You got 7 at 50 kg with 1 left. Same weight, aim for 7.",
+      "rest_left_s": 95,
+      "up_next": [
+        "Cable fly"
+      ]
+    }
+  },
+  "expected": {
+    "no_changes": true
+  }
+}

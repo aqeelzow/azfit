@@ -1,0 +1,21 @@
+{
+  "name": "custom-exercise",
+  "description": "Wants an exercise the library doesn't have: Div should search the library first, then add it as a custom exercise and swap it in.",
+  "data": "data.json",
+  "request": {
+    "message": "Swap my cable fly for Zottman curls, for good.",
+    "history": []
+  },
+  "expected": {
+    "change_types": [
+      "add_custom_exercise",
+      "swap_exercise"
+    ],
+    "tools_any": [
+      "search_exercises"
+    ],
+    "forbidden_change_types": [
+      "set_calorie_target"
+    ]
+  }
+}

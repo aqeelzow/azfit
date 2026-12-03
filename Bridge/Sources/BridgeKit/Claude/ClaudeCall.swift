@@ -1,3 +1,4 @@
+import AZSync
 import Foundation
 
 /// One run of Claude for a Div job.
@@ -44,7 +45,7 @@ public struct ClaudeReply: Sendable {
     }
 }
 
-/// What a run took. The cost is what it would be at API prices; on a ChatGPT plan it's usage, not dollars.
+/// What a run took. The cost is what it would be at API prices; on a Claude or ChatGPT plan it's usage, not dollars.
 public struct RunInfo: Codable, Sendable, Equatable {
     public var model: String
     public var durationMs: Int
@@ -59,20 +60,23 @@ public struct RunInfo: Codable, Sendable, Equatable {
     }
 }
 
-/// Runs a ClaudeCall. `ClaudeCLI` is the real one; tests use a fake.
+/// Runs a ClaudeCall. `ClaudeCLI` and `CodexCLI` are the real ones; tests use a fake.
 public protocol ClaudeRunning: Sendable {
     func run(_ call: ClaudeCall) async throws -> ClaudeReply
 }
 
 public enum ClaudeError: Error, CustomStringConvertible {
-    case notInstalled
+    case notInstalled(DivAccount)
+    /// The account is signed out, and what its tool said.
+    case signedOut(DivAccount, String)
     case failed(String)
     case timedOut(Duration)
     case badOutput(String)
 
     public var description: String {
         switch self {
-        case .notInstalled: "Couldn't find `codex`. Install Codex and sign in, then try again."
+        case .notInstalled(let account): "Couldn't find \(account.toolName). Install it and sign in, then try again."
+        case .signedOut(let account, let message): "\(account.name) is signed out: \(message)"
         case .failed(let message): "Div failed: \(message)"
         case .timedOut(let limit): "Div took longer than \(limit.components.seconds) s."
         case .badOutput(let message): "Div's answer couldn't be read: \(message)"
@@ -82,7 +86,7 @@ public enum ClaudeError: Error, CustomStringConvertible {
 
 extension RunInfo {
     /// One line for a log: "claude-opus-5-5, 24.3 s, 6 turns, about $0.214 at API prices".
-    /// The price is what the same run would cost on the API. On a ChatGPT plan it counts toward the plan's
+    /// The price is what the same run would cost on the API. On a Claude or ChatGPT plan it counts toward the plan's
     /// usage limits instead of being billed.
     public var summary: String {
         var parts = [model, String(format: "%.1f s", Double(durationMs) / 1000)]

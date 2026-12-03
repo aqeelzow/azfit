@@ -3,7 +3,7 @@ import AZStore
 import AZSync
 import SwiftUI
 
-/// Adding food to a meal: search your own foods and the food database, scan a barcode, make a food, or log
+/// Adding food to a meal: search your own foods and the food database, snap it, scan a barcode, make a food, or log
 /// something from before again in one tap.
 struct AddFoodView: View {
     @Environment(Router.self) private var router
@@ -37,12 +37,15 @@ struct AddFoodView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     SlotPicker(slot: $slot)
                     searchField.padding(.top, 14)
-                    HStack(spacing: 8) {
-                        PillButton(title: "Scan barcode", systemImage: "barcode.viewfinder", style: .fill) { scanning = true }
-                        PillButton(title: "Create food", systemImage: "plus", style: .fill) {
-                            router.push(.createFood(slot, barcode: nil))
+                    VStack(spacing: 8) {
+                        HStack(spacing: 8) {
+                            action("Snap a meal", "camera", isDiv: true) { router.present(.snap, slot: slot) }
+                            action("Scan barcode", "barcode.viewfinder") { scanning = true }
                         }
-                        PillButton(title: "Quick add", systemImage: "number", style: .fill) { router.push(.quickAdd(slot)) }
+                        HStack(spacing: 8) {
+                            action("Create food", "plus") { router.push(.createFood(slot, barcode: nil)) }
+                            action("Quick add", "number") { router.push(.quickAdd(slot)) }
+                        }
                     }
                     .padding(.top, 12)
 
@@ -122,13 +125,28 @@ struct AddFoodView: View {
         .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
     }
 
+    /// One way to add food. Lavender when Div does the work.
+    private func action(_ title: String, _ systemImage: String, isDiv: Bool = false, perform: @escaping () -> Void) -> some View {
+        Button(action: perform) {
+            HStack(spacing: 8) {
+                Image(systemName: systemImage).font(.system(size: 15, weight: .bold)).foregroundStyle(isDiv ? AZColor.divInk : AZColor.ink)
+                Text(title).font(.az(15, .bold)).lineLimit(1).minimumScaleFactor(0.85)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: 48)
+            .background(isDiv ? AZColor.divTint : AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
     private func foodRow(_ food: Food) -> some View {
         Button {
             router.push(.food(food, slot))
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(food.name).font(.az(16, .bold)).lineLimit(1)
+                    Text(food.displayName).font(.az(16, .bold)).lineLimit(1)
                     if !food.detail.isEmpty {
                         Text(food.detail).font(.az(13.5)).foregroundStyle(AZColor.muted).lineLimit(1)
                     }
@@ -154,7 +172,7 @@ struct AddFoodView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(hit.name).font(.az(16, .bold)).lineLimit(1)
+                    Text(FoodName.title(hit.name)).font(.az(16, .bold)).lineLimit(1)
                     let detail = [hit.brand, hit.serving].compactMap { $0 }.joined(separator: " · ")
                     if !detail.isEmpty {
                         Text(detail).font(.az(13.5)).foregroundStyle(AZColor.muted).lineLimit(1)
@@ -178,12 +196,12 @@ struct AddFoodView: View {
     private func recentRow(_ recent: RecentMeal) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(recent.meal.name).font(.az(16, .bold)).lineLimit(1)
+                Text(recent.meal.displayName).font(.az(16, .bold)).lineLimit(1)
                 Text("\(Int(recent.meal.kcal.rounded()).grouped) kcal · \(DescribeMealView.macros(recent.meal))")
                     .font(.az(13.5)).foregroundStyle(AZColor.muted).monospacedDigit().lineLimit(1)
             }
             Spacer(minLength: 8)
-            IconButton(systemImage: "plus", label: "Add \(recent.meal.name) to \(slot.title)", size: 38) { log(recent.meal) }
+            IconButton(systemImage: "plus", label: "Add \(recent.meal.displayName) to \(slot.title)", size: 38) { log(recent.meal) }
         }
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
@@ -258,7 +276,9 @@ struct AddFoodView: View {
     }
 
     private func log(_ meal: Meal) {
-        guard (try? environment.store.logMeal(meal.again(day: environment.today, slot: slot))) != nil else { return }
+        guard (try? environment.store.logMeal(meal.again(day: environment.logDay, at: environment.logTime(), slot: slot))) != nil else {
+            return
+        }
         environment.changed()
         router.show(.eat)
     }

@@ -4,7 +4,9 @@ import Synchronization
 
 /// Runs jobs through the user's own Claude Code (`claude -p`), signed in with their own Claude account (D-007).
 /// AZfit never sees or stores the login.
-public struct ClaudeCLI: ClaudeRunning {
+public struct ClaudeCLI: AccountCLI {
+    public var account: DivAccount { .claude }
+    public var signInArguments: [String] { ["auth", "login"] }
     public let executable: URL
 
     public init(executable: URL) {
@@ -20,7 +22,7 @@ public struct ClaudeCLI: ClaudeRunning {
         for dir in dirs where FileManager.default.isExecutableFile(atPath: "\(dir)/claude") {
             return ClaudeCLI(executable: URL(filePath: "\(dir)/claude"))
         }
-        throw ClaudeError.notInstalled
+        throw ClaudeError.notInstalled(.claude)
     }
 
     /// The arguments for a call. Everything that isn't Div's is switched off: no settings, slash commands, saved
@@ -71,17 +73,24 @@ public struct ClaudeCLI: ClaudeRunning {
         return loggedIn ? .ready : .signedOut
     }
 
+    /// Claude Code says "Not logged in · Please run /login" when signed out and "Failed to authenticate" when the login expired.
+    static func failure(_ message: String) -> ClaudeError {
+        let signedOut = ["logged in", "log in", "/login", "failed to authenticate"].contains(
+            where: message.localizedCaseInsensitiveContains)
+        return signedOut ? .signedOut(.claude, message) : .failed(message)
+    }
+
     /// Reads the `--output-format json` envelope.
     static func parse(stdout: Data, stderr: Data, status: Int32, model: String) throws -> ClaudeReply {
         guard let envelope = try? JSONSerialization.jsonObject(with: stdout) as? [String: Any] else {
             let text = String(decoding: stdout.isEmpty ? stderr : stdout, as: UTF8.self)
             throw status == 0
                 ? ClaudeError.badOutput(String(text.prefix(300)))
-                : ClaudeError.failed("exit \(status): \(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))")
+                : failure("exit \(status): \(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(300))")
         }
         if envelope["is_error"] as? Bool == true || envelope["subtype"] as? String != "success" {
             let detail = envelope["result"] as? String ?? envelope["subtype"] as? String ?? "unknown error"
-            throw ClaudeError.failed(detail)
+            throw failure(detail)
         }
         guard let structured = envelope["structured_output"], !(structured is NSNull) else {
             throw ClaudeError.badOutput("no structured output")
@@ -131,8 +140,8 @@ func runJobProcess(
     process.executableURL = executable
     process.arguments = arguments
     process.currentDirectoryURL = workDir
-    // An API key in the environment would switch Claude Code to API billing. Remove it so the run always
-    // uses the signed-in Claude account.
+    // An API key in the environment would switch Claude Code or Codex to API billing. Remove it so the run always
+    // uses the signed-in account.
     var env = ProcessInfo.processInfo.environment
     env["OPENAI_API_KEY"] = nil
     env["CODEX_API_KEY"] = nil
@@ -159,25 +168,40 @@ func runJobProcess(
     } catch {
         throw ClaudeError.failed("couldn't start \(executable.path): \(error.localizedDescription)")
     }
-    // Read both pipes while Claude runs, so a full pipe never blocks it. The reads block, so they run on
-    // dispatch threads, not Swift's small pool of concurrency threads.
-    async let output = readAll(stdout.fileHandleForReading)
-    async let errors = readAll(stderr.fileHandleForReading)
-    DispatchQueue.global().async {
-        try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
-        try? stdin.fileHandleForWriting.close()
-    }
-    let timedOut = Atomic<Bool>(false)
-    let watchdog = Task.detached {
-        try await Task.sleep(for: timeout)
-        timedOut.store(true, ordering: .relaxed)
-        process.terminate()
-    }
-    defer { watchdog.cancel() }
+    // The person pressed Stop (the job's task was cancelled): end the process rather than wait for an answer nobody wants.
+    return try await withTaskCancellationHandler {
+        // Read both pipes while Claude runs, so a full pipe never blocks it. The reads block, so they run on
+        // dispatch threads, not Swift's small pool of concurrency threads.
+        async let output = readAll(stdout.fileHandleForReading)
+        async let errors = readAll(stderr.fileHandleForReading)
+        DispatchQueue.global().async {
+            try? stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8))
+            try? stdin.fileHandleForWriting.close()
+        }
+        let timedOut = Atomic<Bool>(false)
+        let watchdog = Task.detached {
+            try await Task.sleep(for: timeout)
+            timedOut.store(true, ordering: .relaxed)
+            process.terminate()
+        }
+        defer { watchdog.cancel() }
 
-    var status: Int32 = -1
-    for await code in exits { status = code }
-    let result = (status, await output, await errors)
-    if timedOut.load(ordering: .relaxed) { throw ClaudeError.timedOut(timeout) }
-    return result
+        var status: Int32 = -1
+        for await code in exits { status = code }
+        let result = (status, await output, await errors)
+        if Task.isCancelled { throw CancellationError() }
+        if timedOut.load(ordering: .relaxed) { throw ClaudeError.timedOut(timeout) }
+        return result
+    } onCancel: {
+        stopProcess(process)
+    }
+}
+
+/// Asks the process to quit (SIGTERM), and kills it if it's still there 2 seconds later.
+private func stopProcess(_ process: Process) {
+    if process.isRunning { process.terminate() }
+    Task.detached {
+        try? await Task.sleep(for: .seconds(2))
+        if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+    }
 }

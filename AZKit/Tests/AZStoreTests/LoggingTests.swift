@@ -46,10 +46,10 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
     @Test func customFoodsAreFoundByNameAndBarcode() throws {
         let store = try started()
         try store.saveCustomFood(
-            CustomFood(name: "Mom's chicken wrap", servingLabel: "1 wrap", kcal: 450, proteinG: 30, carbsG: 40, fatG: 15, barcode: "123"))
+            CustomFood(name: "Mom's Chicken Wrap", servingLabel: "1 wrap", kcal: 450, proteinG: 30, carbsG: 40, fatG: 15, barcode: "123"))
         #expect(try store.customFoods(matching: "chicken WRAP").count == 1)
         #expect(try store.customFoods(matching: "rice").isEmpty)
-        #expect(try store.customFood(barcode: "123")?.name == "Mom's chicken wrap")
+        #expect(try store.customFood(barcode: "123")?.name == "Mom's Chicken Wrap")
         #expect(try store.customFood(barcode: "999") == nil)
     }
 
@@ -227,10 +227,35 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
 
         let weeks = try store.weeklyChanges(today: wednesday, weeks: 4)
         #expect(weeks.map(\.weekStart) == ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"])
-        // No weigh-in the first week; the second held steady against October.
-        #expect(weeks[0].kg == nil && weeks[1].kg == 0)
+        // No weigh-in the first week; the second follows a gap of over 30 days from October, so it has no change.
+        #expect(weeks[0].kg == nil && weeks[1].kg == nil)
         #expect((weeks[2].kg ?? 0) < 0 && (weeks[3].kg ?? 0) < 0)
         #expect(!weeks.contains { $0.divChangedTarget })
+    }
+
+    @Test func aLongGapRestartsTheTrendInsteadOfFakingALoss() throws {
+        let store = try started()
+        try store.logWeighIn(kg: 91, day: "2025-09-09", at: time(1))  // 200.6 lb
+        let readings: [(String, Double)] = [
+            ("2026-11-08", 78.5), ("2026-11-09", 77.9), ("2026-11-10", 78.2), ("2026-11-11", 77.6), ("2026-11-12", 77.8),
+            ("2026-11-16", 77.4), ("2026-11-17", 77.7), ("2026-11-18", 77.1), ("2026-11-19", 77.3), ("2026-11-23", 77.0),
+            ("2026-11-24", 77.2), (wednesday, 76.8),
+        ]
+        // Four identical rows from Health on the first day.
+        for i in 0..<4 { try store.logWeighIn(kg: 78.5, day: "2026-11-08", at: time(Double(10 + i))) }
+        for (i, r) in readings.enumerated() { try store.logWeighIn(kg: r.1, day: r.0, at: time(Double(20 + i))) }
+
+        let weeks = try store.weeklyChanges(today: wednesday, weeks: 4)
+        for week in weeks { #expect(abs(week.kg ?? 0) < 1.0, "fake change in \(week.weekStart): \(week.kg ?? 0)") }
+        #expect(weeks.first { $0.weekStart == "2026-11-02" }?.kg == nil)
+
+        let weight = try store.weight(today: wednesday, days: nil)
+        #expect(weight.trend.first == 91 && weight.trendSegments.first == 0)  // the oldest reading
+        let restart = try #require(weight.trendDays.firstIndex(of: "2026-11-08"))
+        #expect(weight.trend[restart] == 78.5 && weight.trendSegments[restart] > weight.trendSegments[0])
+        // Duplicates collapse: 1 old + 12 readings + 1 onboarding at most.
+        #expect(weight.trendDays.filter { $0 == "2026-11-08" }.count <= 2)
+        #expect(abs(weight.changeKg ?? 0) < 3 && weight.days <= 30)
     }
 
     @Test func weightCanCoverEveryWeighIn() throws {
@@ -270,7 +295,7 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
         }
         let lifts = try store.liftTrends(today: wednesday)
         let bench = try #require(lifts.first)
-        #expect(bench.name == "Barbell bench press" || bench.exerciseID == "barbell_bench_press")
+        #expect(bench.name == "Barbell Bench Press" || bench.exerciseID == "barbell_bench_press")
         #expect(bench.bestDay == "2026-11-23")
         #expect(bench.best.loadKg == 85)
         #expect(bench.points.count == 2)

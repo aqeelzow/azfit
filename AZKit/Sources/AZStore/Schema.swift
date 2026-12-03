@@ -5,8 +5,12 @@ enum Schema {
     /// Every synced table: each has a text `id` primary key.
     static let tables = [
         "profile", "nutrition_target", "planned_session", "planned_exercise", "workout", "logged_set", "meal", "food_day",
-        "weigh_in", "body_measurement", "div_change", "memory", "week_review", "water_log",
+        "weigh_in", "body_measurement", "div_change", "memory", "week_review", "water_log", "custom_exercise",
     ]
+
+    /// Tables included in a complete account snapshot. Custom foods are included for logout backup, but remain
+    /// phone-local when normal incremental sync runs.
+    static let snapshotTables = tables + ["custom_food"]
 
     static var migrator: DatabaseMigrator {
         var migrator = DatabaseMigrator()
@@ -154,7 +158,7 @@ enum Schema {
                         acknowledged_seq INTEGER NOT NULL
                     );
                     """)
-            for table in tables where !["week_review", "water_log"].contains(table) { try logChanges(to: table, db) }
+            for table in tables where !["week_review", "water_log", "custom_exercise"].contains(table) { try logChanges(to: table, db) }
         }
         // Additive from here on: databases already made with v1 exist on phones and bridges.
         migrator.registerMigration("v2 workout note") { db in
@@ -227,6 +231,43 @@ enum Schema {
                     ALTER TABLE nutrition_target ADD COLUMN macro_percent TEXT;
                     ALTER TABLE nutrition_target ADD COLUMN micro_goals TEXT;
                     """)
+        }
+        // Custom foods stay phone-local during normal sync. They travel in full account snapshots only (logout
+        // backup and restore), so no table changes here. Kept as a step so databases already at v8 still migrate.
+        migrator.registerMigration("v8 custom food snapshots") { _ in }
+        // Custom foods sync incrementally to a peer that can take them (`BridgeStatus.customFoods`). Their writes are
+        // logged like the other tables, and the foods that already exist are queued here, once. This is a forward
+        // migration, so databases that already ran v8 get the queue too. `custom_foods_pending` marks a peer that was
+        // skipped over them: they're sent to it once it can take them, whatever its sequence says.
+        migrator.registerMigration("v9 custom food sync") { db in
+            try db.execute(sql: "ALTER TABLE sync_peer ADD COLUMN custom_foods_pending INTEGER NOT NULL DEFAULT 0")
+            try logChanges(to: "custom_food", db)
+            try db.execute(sql: "INSERT INTO sync_log (table_name, row_id, deleted) SELECT 'custom_food', id, 0 FROM custom_food")
+        }
+        // Exercises Div added that the library doesn't have. Synced like the plan, so the phone and the Mac both know them.
+        migrator.registerMigration("v10 custom exercises") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE custom_exercise (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        primary_muscles TEXT NOT NULL,
+                        equipment TEXT NOT NULL,
+                        created_at TEXT NOT NULL
+                    );
+                    """)
+            try logChanges(to: "custom_exercise", db)
+        }
+        // A reps-in-reserve target per planned exercise. Nil means the default, 2. The sync triggers fire on any column.
+        migrator.registerMigration("v11 target rir") { db in
+            try db.execute(sql: "ALTER TABLE planned_exercise ADD COLUMN target_rir REAL")
+        }
+        // A set the person deleted: kept, never removed, and left out of every stat. Undo clears it. The sync triggers
+        // fire on any column, so discarding and restoring both sync.
+        migrator.registerMigration("v12 discarded sets") { db in
+            try db.execute(sql: "ALTER TABLE logged_set ADD COLUMN discarded INTEGER NOT NULL DEFAULT 0")
+            // Time spent paused, kept with the workout so its length can be shown on any device.
+            try db.execute(sql: "ALTER TABLE workout ADD COLUMN paused_seconds REAL")
         }
         return migrator
     }

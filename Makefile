@@ -30,8 +30,9 @@ open: gen ## Generate and open in Xcode
 
 test: $(addprefix test-,$(PACKAGES)) ## Run every package's tests
 
+# One at a time: the food scan's math would otherwise starve the tests that measure time on a small CI machine.
 test-%: ## Run one package's tests, e.g. make test-AZKit
-	cd $* && swift test $(TEST_FLAGS)
+	cd $* && swift test --no-parallel $(TEST_FLAGS)
 
 lint: ## Check formatting and lint rules (fails on any warning)
 	swift format lint --strict -r $(SWIFT_DIRS)

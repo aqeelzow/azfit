@@ -10,6 +10,7 @@ struct MemoryView: View {
     @Environment(AppEnvironment.self) private var environment
     @State private var problem: String?
     @State private var confirmRepair = false
+    @State private var showLogOut = false
 
     private var lock: some View {
         Image(systemName: "lock")
@@ -46,7 +47,6 @@ struct MemoryView: View {
                         tier("Swap exercises", "Logged, undo for 7 days", \.swaps)
                         tier("Move sessions", "Logged, undo for 7 days", \.moves)
                         item("Calorie target", "Always asks you first") { lock }
-                        item("Fill in food you didn't log", "Never. Div asks you instead.") { lock }
                     }
                     .padding(.top, 2)
                     if let problem {
@@ -58,6 +58,14 @@ struct MemoryView: View {
                         macRow
                     }
                     .padding(.top, 2)
+
+                    if environment.health.isAvailable {
+                        SectionLabel(text: "Apple Health").padding(.top, 26)
+                        HairlineStack {
+                            HealthRow()
+                        }
+                        .padding(.top, 2)
+                    }
 
                     HStack(alignment: .firstTextBaseline) {
                         SectionLabel(text: "Remembers")
@@ -90,6 +98,15 @@ struct MemoryView: View {
                         }
                         .padding(.top, 2)
                     }
+
+                    SectionLabel(text: "Account").padding(.top, 26)
+                    HairlineStack {
+                        item("Log out", "Back up to your Mac, then clear this phone") {
+                            Button("Log out", role: .destructive) { showLogOut = true }
+                                .font(.az(14, .semibold))
+                        }
+                    }
+                    .padding(.top, 2)
                 }
                 .padding(.horizontal, AZSpacing.gutter)
                 .padding(.bottom, 24)
@@ -104,6 +121,9 @@ struct MemoryView: View {
             Text(
                 "This phone forgets its current pairing. On your Mac, open AZfit Bridge, choose Pair a phone, and scan or copy the new code. Your logs and Div's memory stay."
             )
+        }
+        .sheet(isPresented: $showLogOut) {
+            LogOutView { router.loggedOut() }
         }
     }
 

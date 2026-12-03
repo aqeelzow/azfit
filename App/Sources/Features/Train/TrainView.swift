@@ -34,9 +34,9 @@ struct TrainView: View {
                     LargeTitle(caption: caption(week), title: title(week))
                     Spacer()
                     if !thisWeek {
-                        PillButton(title: "This week", style: .fill, height: 44) { go(to: 0) }
+                        PillButton(title: "This Week", style: .fill, height: 44) { go(to: 0) }
                     }
-                    IconButton(systemImage: "magnifyingglass", label: "Exercise library") { router.push(.swapExercise(nil)) }
+                    IconButton(systemImage: "magnifyingglass", label: "Exercise Library") { router.push(.swapExercise(nil)) }
                 }
                 VStack(alignment: .leading, spacing: 0) {
                     WeekStrip(week, selected: selected) { day in
@@ -63,7 +63,7 @@ struct TrainView: View {
                             go(to: shift + (x < 0 ? 1 : -1))
                         }
                 )
-                .accessibilityAction(named: "Next week") { go(to: shift + 1) }
+                .accessibilityAction(named: "Next Week") { go(to: shift + 1) }
                 .accessibilityAction(named: "Previous week") { go(to: shift - 1) }
                 if thisWeek {
                     thisWeekLists(sessions)
@@ -91,13 +91,13 @@ struct TrainView: View {
     private func thisWeekLists(_ sessions: [SessionPreview]) -> some View {
         let earlier = sessions.filter { $0.day < today && !$0.done }
         if !earlier.isEmpty {
-            SectionHeader(title: "Earlier this week").padding(.top, 26)
+            SectionHeader(title: "Earlier This Week").padding(.top, 26)
             ForEach(earlier, id: \.session.id) { session in
                 upcoming(session).padding(.top, 6)
             }
         }
         let coming = sessions.filter { $0.day > today }
-        SectionHeader(title: "Coming up").padding(.top, 26)
+        SectionHeader(title: "Coming Up").padding(.top, 26)
         if coming.isEmpty {
             Text("Nothing else this week.").font(.az(15)).foregroundStyle(AZColor.muted).padding(.top, 8)
         }
@@ -134,12 +134,12 @@ struct TrainView: View {
         }
     }
 
-    /// "This week", "Last week", "Next week", or "Dec 7 - 13".
+    /// "This Week", "Last Week", "Next Week", or "Dec 7 - 13".
     private func title(_ week: [WeekDay]) -> String {
         switch shift {
-        case 0: return "This week"
-        case -1: return "Last week"
-        case 1: return "Next week"
+        case 0: return "This Week"
+        case -1: return "Last Week"
+        case 1: return "Next Week"
         default:
             guard let first = week.first, let last = week.last, let start = Day.date(first.day) else { return "Week" }
             return "\(start.formatted(.dateTime.month(.abbreviated).day())) - \(last.date)"
@@ -237,7 +237,7 @@ struct TrainView: View {
                 Spacer()
                 if openable {
                     HStack(spacing: 6) {
-                        Text(session.done ? "See it" : "Open")
+                        Text(session.done ? "See It" : "Open")
                         Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                     }
                     .font(.az(14, .bold))
@@ -287,7 +287,7 @@ struct TrainView: View {
         let worked = day.state == .done
         return VStack(alignment: .leading, spacing: 4) {
             Text(dayName(day.day)).font(.az(14, .semibold)).foregroundStyle(AZColor.muted)
-            Text(worked ? "Trained" : "Rest day").font(.az(30, .heavy)).tracking(-0.9)
+            Text(worked ? "Trained" : "Rest Day").font(.az(30, .heavy)).tracking(-0.9)
             Text(worked ? "A workout was logged this day." : "No workout planned. Pick a day with a bar under it.")
                 .font(.az(14.5)).foregroundStyle(AZColor.muted)
         }

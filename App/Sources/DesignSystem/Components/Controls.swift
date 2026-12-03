@@ -258,6 +258,131 @@ struct HairlineStack<Content: View>: View {
     }
 }
 
+/// One button behind a swiped row.
+struct SwipeAction {
+    var title: String
+    var systemImage: String
+    /// Destructive actions are red, and the last one runs on a full swipe.
+    var destructive = false
+    var action: () -> Void
+}
+
+/// Swipe a row left to reveal rounded action buttons, like the iOS list. A full swipe runs the last action when it is
+/// destructive. `openID` is shared by the rows of a list so only one is open at a time; set it to nil to close them all.
+private struct SwipeActions: ViewModifier {
+    let id: UUID
+    @Binding var openID: UUID?
+    let actions: [SwipeAction]
+
+    @State private var drag: CGFloat = 0
+    @State private var horizontal: Bool?
+    private let buttonWidth: CGFloat = 68
+    private let gap: CGFloat = 6
+
+    private var reveal: CGFloat { CGFloat(actions.count) * (buttonWidth + gap) + gap }
+    private var offset: CGFloat { openID == id ? min(drag - reveal, 0) : min(drag, 0) }
+    private var fullSwipe: CGFloat { -(reveal + 90) }
+    private var fullSwipeDeletes: Bool { actions.last?.destructive == true }
+
+    func body(content: Content) -> some View {
+        ZStack(alignment: .trailing) {
+            HStack(spacing: gap) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                    let isLast = index == actions.count - 1
+                    Button {
+                        run(action)
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: action.systemImage).font(.system(size: 15, weight: .semibold))
+                            Text(action.title).font(.az(12, .bold))
+                        }
+                        .lineLimit(1)
+                        .foregroundStyle(action.destructive ? Color.white : AZColor.ink)
+                        .frame(width: buttonWidth + (isLast ? max(-offset - reveal, 0) : 0))
+                        .frame(maxHeight: .infinity)
+                        .background(
+                            action.destructive ? Color.red : AZColor.fill, in: .rect(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.vertical, 1)
+            .padding(.trailing, gap)
+            .frame(width: max(-offset, 0), alignment: .trailing)
+            .clipped()
+            .opacity(offset < 0 ? 1 : 0)
+            .accessibilityHidden(true)
+            content
+                .background(AZColor.background)
+                .offset(x: offset)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 12)
+                        .onChanged { value in
+                            if horizontal == nil { horizontal = abs(value.translation.width) > abs(value.translation.height) }
+                            guard horizontal == true else { return }
+                            drag = value.translation.width
+                        }
+                        .onEnded { value in
+                            defer { horizontal = nil }
+                            guard horizontal == true else { return }
+                            let total = (openID == id ? -reveal : 0) + value.translation.width
+                            withAnimation(.snappy(duration: 0.25)) {
+                                if total < fullSwipe, fullSwipeDeletes, let last = actions.last {
+                                    drag = 0
+                                    run(last)
+                                } else {
+                                    openID = total < -reveal / 2 ? id : nil
+                                    drag = 0
+                                }
+                            }
+                        }
+                )
+        }
+        .clipped()
+        .modifier(NamedActions(actions: actions))
+    }
+
+    private func run(_ action: SwipeAction) {
+        if action.destructive {
+            withAnimation(.easeOut(duration: 0.2)) {
+                openID = nil
+                drag = -1000
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                action.action()
+                drag = 0
+            }
+        } else {
+            withAnimation(.snappy(duration: 0.25)) { openID = nil }
+            action.action()
+        }
+    }
+}
+
+/// VoiceOver actions for each swipe action.
+private struct NamedActions: ViewModifier {
+    let actions: [SwipeAction]
+
+    func body(content: Content) -> some View {
+        actions.reduce(AnyView(content)) { view, action in
+            AnyView(view.accessibilityAction(named: action.title) { action.action() })
+        }
+    }
+}
+
+extension View {
+    /// Swipe-left actions for a row that isn't in a `List`. See `SwipeActions`.
+    func swipeActions(id: UUID, openID: Binding<UUID?>, _ actions: [SwipeAction]) -> some View {
+        modifier(SwipeActions(id: id, openID: openID, actions: actions))
+    }
+
+    /// Swipe-to-delete for a row that isn't in a `List`: one rounded red Delete.
+    func swipeToDelete(id: UUID, openID: Binding<UUID?>, onDelete: @escaping () -> Void) -> some View {
+        swipeActions(id: id, openID: openID, [SwipeAction(title: "Delete", systemImage: "trash", destructive: true, action: onDelete)])
+    }
+}
+
 /// A photo from the asset catalog, cropped to a rounded square. Never a circle (D-013).
 struct PhotoTile: View {
     var name: String

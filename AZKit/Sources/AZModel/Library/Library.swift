@@ -21,10 +21,14 @@ public struct Library: Codable, Sendable, Equatable {
     public func muscle(_ id: String) -> Muscle? { muscles.first { $0.id == id } }
     public func group(_ id: String) -> MuscleGroup? { muscleGroups.first { $0.id == id } }
 
-    /// Finds an exercise by its name, ignoring case, the way Div names them in its changes.
+    /// Finds an exercise by the name Div gives it: its ID or name, or the same name spelled differently (case,
+    /// hyphens, plurals, "DB" for dumbbell, a filler word like "standing"). See `ExerciseNames`. Nil when none fits
+    /// or more than one could.
     public func exercise(named name: String) -> Exercise? {
-        let key = name.lowercased()
-        return exercises.first { $0.name.lowercased() == key || $0.id == key }
+        let key = name.lowercased().trimmingCharacters(in: .whitespaces)
+        if let exact = exercises.first(where: { $0.name.lowercased() == key || $0.id == key }) { return exact }
+        if let index = ExerciseNames.match(name, among: exercises.map(\.name)) { return exercises[index] }
+        return ExerciseNames.match(name, among: exercises.map(\.id)).map { exercises[$0] }
     }
 
     /// Exercises that work `muscle` as a main mover (a full set).

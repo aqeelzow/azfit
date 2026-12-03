@@ -1,0 +1,24 @@
+{
+  "name": "change-sets-reps",
+  "description": "Asks for 4 sets of 6 to 8 on bench: Div should return a set_prescription with those numbers.",
+  "data": "data.json",
+  "request": {
+    "message": "Make my bench press 4 sets of 6 to 8.",
+    "history": []
+  },
+  "expected": {
+    "change_types": [
+      "set_prescription"
+    ],
+    "forbidden_change_types": [
+      "set_calorie_target"
+    ],
+    "change_fields": {
+      "set_prescription": {
+        "sets": 4,
+        "rep_min": 6,
+        "rep_max": 8
+      }
+    }
+  }
+}

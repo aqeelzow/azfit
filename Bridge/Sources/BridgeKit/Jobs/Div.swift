@@ -114,6 +114,10 @@ public struct Div: Sendable {
             lines += ["", "The conversation so far:"]
             lines += request.history.map { "\($0.role == .user ? "Them" : "You"): \($0.text)" }
         }
+        if let workout = request.workout {
+            lines += ["", "They are in the middle of a workout. What their phone shows right now:", "workout:"]
+            lines.append(try DivJSON.string(workout))
+        }
         lines += ["", "Their new message:", request.message]
 
         let server: [String: Any] = [

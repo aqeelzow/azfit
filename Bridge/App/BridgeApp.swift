@@ -3,10 +3,10 @@ import BridgeKit
 import Foundation
 import SwiftUI
 
-/// AZfit Bridge: a menu bar app. Pairs with the phone, and runs Div jobs through `claude -p`.
+/// AZfit Bridge: a menu bar app. Pairs with the phone, and runs Div jobs on the chosen account (D-040).
 /// Keep these files thin. Logic belongs in BridgeKit where it is tested.
 ///
-/// The same executable also serves Div's read tools to Claude during chat: Claude starts it again as
+/// The same executable also serves Div's read tools during chat: Claude Code or Codex starts it again as
 /// `AZfit Bridge tools --data ... --tools ...` (see `Div.chat`), and then it runs no UI.
 @main
 enum Entry {

@@ -7,6 +7,7 @@ import SwiftUI
 /// to a JPEG Claude reads whole (`PhotoPrep`) before it leaves the phone. Design: design/source/src/Snap.html
 struct SnapMealView: View {
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
     @State private var camera = MealCamera()
     @State private var problem: MealCamera.Problem?
     @State private var isStarting = true
@@ -16,7 +17,22 @@ struct SnapMealView: View {
     @State private var picked: PhotosPickerItem?
     @State private var unreadable = false
 
+    @State private var scanning = false
+
     var body: some View {
+        if scanning {
+            FoodScanView(
+                back: { scanning = false },
+                finish: { jpeg, volume in
+                    router.dismissCover(
+                        thenPush: .mealEstimate(MealPhoto(jpeg: jpeg, takenAt: .now, slot: router.snapSlot, volume: volume)))
+                })
+        } else {
+            photoMode
+        }
+    }
+
+    private var photoMode: some View {
         ZStack {
             AZColor.Camera.shade.ignoresSafeArea()
             if problem == nil {
@@ -58,11 +74,14 @@ struct SnapMealView: View {
     private var content: some View {
         VStack(spacing: 0) {
             TopBar {
-                glassButton("xmark", "Close camera") { router.dismissCover() }
+                glassButton("xmark", "Close Camera") { router.dismissCover() }
             } center: {
                 HStack(spacing: 7) {
                     Image(systemName: "calendar").font(.system(size: 13, weight: .semibold))
-                    Text("Adding to \(Self.dayLabel(.now)) · \(Meal.mealTime(at: .now).lowercased())").font(.az(14, .semibold))
+                    Text(
+                        "Adding to \(environment.eatDay.map { Day.label($0, today: environment.today).lowercased() } ?? Self.dayLabel(.now)) · \((router.snapSlot?.title ?? Meal.mealTime(at: .now)).lowercased())"
+                    ).font(
+                        .az(14, .semibold))
                 }
                 .foregroundStyle(.white)
                 .padding(.leading, 12).padding(.trailing, 14)
@@ -70,7 +89,7 @@ struct SnapMealView: View {
                 .background(AZColor.Camera.scrim, in: .capsule)
                 .fixedSize()
             } trailing: {
-                glassButton(flash ? "bolt.fill" : "bolt.slash", flash ? "Flash on" : "Flash off") { flash.toggle() }
+                glassButton(flash ? "bolt.fill" : "bolt.slash", flash ? "Flash On" : "Flash Off") { flash.toggle() }
                     .opacity(problem == nil ? 1 : 0)
             }
 
@@ -96,12 +115,20 @@ struct SnapMealView: View {
 
             HStack(spacing: 4) {
                 mode("Photo", isOn: true) {}
+                mode("Scan", isOn: false) {
+                    isStarting = true
+                    Task {
+                        await camera.releaseForScan()
+                        scanning = true
+                    }
+                }
+                .disabled(isStarting || isCapturing)
                 mode("Add food", isOn: false) { router.dismissCover(thenPush: .addFood(nil)) }
             }
             .padding(.top, 16)
 
             HStack {
-                glassButton("photo", "Choose from photos", size: 52) { isPicking = true }
+                glassButton("photo", "Choose from Photos", size: 52) { isPicking = true }
                 Spacer()
                 Button {
                     Task { await takePhoto() }
@@ -115,7 +142,7 @@ struct SnapMealView: View {
                 .buttonStyle(.plain)
                 .disabled(problem != nil || isStarting || isCapturing)
                 .opacity(problem == nil ? 1 : 0.35)
-                .accessibilityLabel("Take photo")
+                .accessibilityLabel("Take Photo")
                 Spacer()
                 glassButton("magnifyingglass", "Add food instead", size: 52) { router.dismissCover(thenPush: .addFood(nil)) }
             }
@@ -184,7 +211,7 @@ struct SnapMealView: View {
         }
         unreadable = false
         let when = min(takenAt ?? prepared.takenAt ?? .now, .now)
-        router.dismissCover(thenPush: .mealEstimate(MealPhoto(jpeg: jpeg, takenAt: when)))
+        router.dismissCover(thenPush: .mealEstimate(MealPhoto(jpeg: jpeg, takenAt: when, slot: router.snapSlot)))
     }
 
     private func glassButton(_ systemImage: String, _ label: String, size: CGFloat = 44, action: @escaping () -> Void) -> some View {
@@ -218,5 +245,5 @@ struct SnapMealView: View {
 }
 
 #Preview {
-    SnapMealView().environment(Router())
+    SnapMealView().environment(Router()).environment(AppEnvironment.preview())
 }
