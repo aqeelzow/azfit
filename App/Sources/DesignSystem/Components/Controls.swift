@@ -258,33 +258,58 @@ struct HairlineStack<Content: View>: View {
     }
 }
 
-/// Swipe a row left to reveal a red Delete. A full swipe or a tap on Delete removes it. `openID` is shared by the rows
-/// of a list so only one is open at a time; set it to nil to close them all.
-private struct SwipeToDelete: ViewModifier {
+/// One button behind a swiped row.
+struct SwipeAction {
+    var title: String
+    var systemImage: String
+    /// Destructive actions are red, and the last one runs on a full swipe.
+    var destructive = false
+    var action: () -> Void
+}
+
+/// Swipe a row left to reveal rounded action buttons, like the iOS list. A full swipe runs the last action when it is
+/// destructive. `openID` is shared by the rows of a list so only one is open at a time; set it to nil to close them all.
+private struct SwipeActions: ViewModifier {
     let id: UUID
     @Binding var openID: UUID?
-    let onDelete: () -> Void
+    let actions: [SwipeAction]
 
     @State private var drag: CGFloat = 0
     @State private var horizontal: Bool?
-    private let reveal: CGFloat = 88
+    private let buttonWidth: CGFloat = 68
+    private let gap: CGFloat = 6
 
+    private var reveal: CGFloat { CGFloat(actions.count) * (buttonWidth + gap) + gap }
     private var offset: CGFloat { openID == id ? min(drag - reveal, 0) : min(drag, 0) }
+    private var fullSwipe: CGFloat { -(reveal + 90) }
+    private var fullSwipeDeletes: Bool { actions.last?.destructive == true }
 
     func body(content: Content) -> some View {
         ZStack(alignment: .trailing) {
-            Button(action: remove) {
-                VStack(spacing: 2) {
-                    Image(systemName: "trash").font(.system(size: 16, weight: .semibold))
-                    Text("Delete").font(.az(12, .bold))
+            HStack(spacing: gap) {
+                ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                    let isLast = index == actions.count - 1
+                    Button {
+                        run(action)
+                    } label: {
+                        VStack(spacing: 2) {
+                            Image(systemName: action.systemImage).font(.system(size: 15, weight: .semibold))
+                            Text(action.title).font(.az(12, .bold))
+                        }
+                        .lineLimit(1)
+                        .foregroundStyle(action.destructive ? Color.white : AZColor.ink)
+                        .frame(width: buttonWidth + (isLast ? max(-offset - reveal, 0) : 0))
+                        .frame(maxHeight: .infinity)
+                        .background(
+                            action.destructive ? Color.red : AZColor.fill, in: .rect(cornerRadius: 14, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
                 }
-                .foregroundStyle(.white)
-                .frame(width: max(-offset, 0))
-                .frame(maxHeight: .infinity)
-                .background(Color.red)
-                .clipped()
             }
-            .buttonStyle(.plain)
+            .padding(.vertical, 1)
+            .padding(.trailing, gap)
+            .frame(width: max(-offset, 0), alignment: .trailing)
+            .clipped()
             .opacity(offset < 0 ? 1 : 0)
             .accessibilityHidden(true)
             content
@@ -302,9 +327,9 @@ private struct SwipeToDelete: ViewModifier {
                             guard horizontal == true else { return }
                             let total = (openID == id ? -reveal : 0) + value.translation.width
                             withAnimation(.snappy(duration: 0.25)) {
-                                if total < -240 {
+                                if total < fullSwipe, fullSwipeDeletes, let last = actions.last {
                                     drag = 0
-                                    remove()
+                                    run(last)
                                 } else {
                                     openID = total < -reveal / 2 ? id : nil
                                     drag = 0
@@ -314,26 +339,47 @@ private struct SwipeToDelete: ViewModifier {
                 )
         }
         .clipped()
-        .accessibilityAction(named: "Delete", onDelete)
+        .modifier(NamedActions(actions: actions))
     }
 
-    private func remove() {
-        withAnimation(.easeOut(duration: 0.2)) {
-            openID = nil
-            drag = -1000
+    private func run(_ action: SwipeAction) {
+        if action.destructive {
+            withAnimation(.easeOut(duration: 0.2)) {
+                openID = nil
+                drag = -1000
+            }
+            Task {
+                try? await Task.sleep(for: .milliseconds(200))
+                action.action()
+                drag = 0
+            }
+        } else {
+            withAnimation(.snappy(duration: 0.25)) { openID = nil }
+            action.action()
         }
-        Task {
-            try? await Task.sleep(for: .milliseconds(200))
-            onDelete()
-            drag = 0
+    }
+}
+
+/// VoiceOver actions for each swipe action.
+private struct NamedActions: ViewModifier {
+    let actions: [SwipeAction]
+
+    func body(content: Content) -> some View {
+        actions.reduce(AnyView(content)) { view, action in
+            AnyView(view.accessibilityAction(named: action.title) { action.action() })
         }
     }
 }
 
 extension View {
-    /// Swipe-to-delete for a row that isn't in a `List`. See `SwipeToDelete`.
+    /// Swipe-left actions for a row that isn't in a `List`. See `SwipeActions`.
+    func swipeActions(id: UUID, openID: Binding<UUID?>, _ actions: [SwipeAction]) -> some View {
+        modifier(SwipeActions(id: id, openID: openID, actions: actions))
+    }
+
+    /// Swipe-to-delete for a row that isn't in a `List`: one rounded red Delete.
     func swipeToDelete(id: UUID, openID: Binding<UUID?>, onDelete: @escaping () -> Void) -> some View {
-        modifier(SwipeToDelete(id: id, openID: openID, onDelete: onDelete))
+        swipeActions(id: id, openID: openID, [SwipeAction(title: "Delete", systemImage: "trash", destructive: true, action: onDelete)])
     }
 }
 

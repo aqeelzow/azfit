@@ -1,3 +1,4 @@
+import AZModel
 import Foundation
 import Testing
 
@@ -144,7 +145,7 @@ private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seco
         ("pull", "Pull"),
         ("RDL", "RDL"),
         ("single-leg RDL", "Single-Leg RDL"),
-        ("EZ-bar curl", "EZ-bar Curl"),
+        ("EZ-bar curl", "EZ-Bar Curl"),
         ("farmer's walk", "Farmer's Walk"),
         ("rest of the day", "Rest of the Day"),
         ("the end of", "The End Of"),
@@ -155,5 +156,43 @@ private func at(_ seconds: TimeInterval) -> Date { start.addingTimeInterval(seco
     ])
     func names(_ input: String, _ expected: String) {
         #expect(TitleCase.apply(input) == expected)
+    }
+}
+
+@Suite struct LoggedSetSummaryTests {
+    private let workout = UUID()
+    private func set(_ exercise: String, _ load: Double, _ reps: Int, _ rir: Double?, _ position: Int = 0) -> LoggedSet {
+        LoggedSet(workoutID: workout, exerciseID: exercise, position: position, loadKg: load, reps: reps, rir: rir)
+    }
+
+    @Test func groupsInFirstLoggedOrder() {
+        let sets = [set("row", 60, 8, 1), set("press", 40, 8, 2), set("row", 62.5, 7, 0)]
+        let groups = LoggedSetSummary.group(sets)
+        #expect(groups.map(\.exerciseID) == ["row", "press"])
+        #expect(groups[0].sets.count == 2)
+    }
+
+    @Test func bestSetAndChangeVsLast() {
+        let sets = [set("row", 60, 8, 1), set("row", 70, 8, 0)]
+        let last = [set("row", 60, 8, 0)]
+        let group = LoggedSetSummary.group(sets, previous: ["row": last])[0]
+        #expect(group.best.loadKg == 70)
+        #expect((group.changeKg ?? 0) > 0)
+        #expect(LoggedSetSummary.group(sets)[0].changeKg == nil)
+    }
+
+    @Test func effortFromRIR() {
+        #expect(LoggedSetSummary.effort(rir: nil) == nil)
+        #expect(LoggedSetSummary.effort(rir: 0) == 0)
+        #expect(LoggedSetSummary.effort(rir: 2) == 2)
+        #expect(LoggedSetSummary.effort(rir: 6) == 4)
+    }
+
+    @Test func barFractionIsRelativeWithAMinimum() {
+        let strong = set("row", 100, 10, 0)
+        let weak = set("row", 10, 1, 0)
+        let group = LoggedSetSummary.group([strong, weak])[0]
+        #expect(group.barFraction(strong) == 1)
+        #expect(group.barFraction(weak) == 0.18)
     }
 }

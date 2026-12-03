@@ -7,6 +7,7 @@ import SwiftUI
 /// to a JPEG Claude reads whole (`PhotoPrep`) before it leaves the phone. Design: design/source/src/Snap.html
 struct SnapMealView: View {
     @Environment(Router.self) private var router
+    @Environment(AppEnvironment.self) private var environment
     @State private var camera = MealCamera()
     @State private var problem: MealCamera.Problem?
     @State private var isStarting = true
@@ -77,7 +78,9 @@ struct SnapMealView: View {
             } center: {
                 HStack(spacing: 7) {
                     Image(systemName: "calendar").font(.system(size: 13, weight: .semibold))
-                    Text("Adding to \(Self.dayLabel(.now)) · \((router.snapSlot?.title ?? Meal.mealTime(at: .now)).lowercased())").font(
+                    Text(
+                        "Adding to \(environment.eatDay.map { Day.label($0, today: environment.today).lowercased() } ?? Self.dayLabel(.now)) · \((router.snapSlot?.title ?? Meal.mealTime(at: .now)).lowercased())"
+                    ).font(
                         .az(14, .semibold))
                 }
                 .foregroundStyle(.white)
@@ -242,5 +245,5 @@ struct SnapMealView: View {
 }
 
 #Preview {
-    SnapMealView().environment(Router())
+    SnapMealView().environment(Router()).environment(AppEnvironment.preview())
 }

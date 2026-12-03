@@ -118,14 +118,18 @@ public struct PhoneJobs: Sendable {
                 } else {
                     return .failed("Finish setting up AZfit first.")
                 }
-                let result = try await div.chat(chat, data: data)
+                var result = try await div.chat(chat, data: data)
                 try Task.checkCancellation()
                 onRun("chat", result.run)
                 var ids: [UUID?] = result.checked.map { _ in nil }
                 if let store, profile != nil {
                     var saved = try store.record(result.checked, job: "chat", today: today)[...]
                     for (i, checked) in result.checked.enumerated() where checked.verdict != .refuse && !saved.isEmpty {
-                        ids[i] = saved.removeFirst().id
+                        let change = saved.removeFirst()
+                        ids[i] = change.id
+                        result.checked[i].item = change.proposal
+                        result.checked[i].notes = change.notes
+                        result.checked[i].verdict = change.status == .applied ? .apply : .propose
                     }
                     try store.save(result.output.remember.map { Memory(text: $0, source: .chat) })
                 }

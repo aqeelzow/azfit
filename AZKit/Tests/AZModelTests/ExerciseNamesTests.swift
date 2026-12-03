@@ -85,7 +85,7 @@ import Testing
         let custom = CustomExercise(
             id: "custom_zottman_curl", name: "Zottman curl", primaryMuscles: ["biceps", "forearms"], equipment: "dumbbell")
         let joined = library.adding([custom])
-        #expect(joined.exercise("custom_zottman_curl")?.name == "Zottman curl")
+        #expect(joined.exercise("custom_zottman_curl")?.name == "Zottman Curl")
         #expect(joined.exercise(named: "zottman curls")?.id == "custom_zottman_curl")
         #expect(joined.exercise("custom_zottman_curl")?.primaryMuscles == ["biceps", "forearms"])
         #expect(library.adding([custom]).adding([custom]).exercises.count == library.exercises.count + 1)
@@ -95,4 +95,13 @@ import Testing
         #expect(CustomExercise.problem(name: "X", muscles: [], equipment: "spaceship") != nil)
         #expect(CustomExercise.normalizedEquipment("EZ bar") == "ez_bar")
     }
+}
+
+@Test func titleCaseCapitalizesEachHyphenatedPart() {
+    #expect(TitleCase.apply("Single-arm seated row") == "Single-Arm Seated Row")
+    #expect(TitleCase.apply("EZ-bar curl") == "EZ-Bar Curl")
+    #expect(TitleCase.apply("Low-to-high cable fly") == "Low-to-High Cable Fly")
+    #expect(TitleCase.apply("Farmer's carry") == "Farmer's Carry")
+    #expect(TitleCase.apply("Calf press on leg press") == "Calf Press on Leg Press")
+    #expect(TitleCase.apply("RDL") == "RDL")
 }

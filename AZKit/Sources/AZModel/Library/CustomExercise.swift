@@ -25,11 +25,12 @@ public struct CustomExercise: Codable, Sendable, Equatable, Identifiable {
         "custom_" + ExerciseNames.tokens(name).joined(separator: "_")
     }
 
-    /// The library entry for it: full credit to the main muscles, a middling fatigue cost, no joint flags.
+    /// The library entry for it: Title Case name, full credit to the main muscles, a middling fatigue cost, no joint flags.
     public var exercise: Exercise {
         Exercise(
-            id: id, name: name, pattern: primaryMuscles.count == 1 ? "isolation" : "custom", equipment: equipment, fatigueCost: 3,
-            jointStress: [], muscles: Dictionary(primaryMuscles.map { ($0, 1.0) }, uniquingKeysWith: { first, _ in first }))
+            id: id, name: TitleCase.apply(name), pattern: primaryMuscles.count == 1 ? "isolation" : "custom",
+            equipment: equipment, fatigueCost: 3, jointStress: [],
+            muscles: Dictionary(primaryMuscles.map { ($0, 1.0) }, uniquingKeysWith: { first, _ in first }))
     }
 
     /// Why a custom exercise can't be made, or nil. `library` supplies the muscle and equipment IDs that exist.

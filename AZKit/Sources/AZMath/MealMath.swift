@@ -1,4 +1,5 @@
 import AZModel
+import Foundation
 
 public enum MealMath {
     /// Calories per gram of protein, carbohydrate and fat.
@@ -59,6 +60,39 @@ public enum MealMath {
             result.kcal = kcalFromMacros(result)
         }
         return result
+    }
+
+    /// A logged meal after the person edits it. `servings` scales the calories, macros and micronutrients (1 bagel to 2);
+    /// calories or macros typed directly win over that. A photo estimate's range scales with the calories. Nil when the
+    /// name is empty or a number is negative or past what one meal could be.
+    public static func editedMeal(
+        _ meal: Meal, name: String, servings: Double, kcal: Double, proteinG: Double, carbsG: Double, fatG: Double, slot: Meal.Slot,
+        at: Date
+    ) -> Meal? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, servings > 0, servings <= 50, kcal <= maxTypedKcal, [kcal, proteinG, carbsG, fatG].allSatisfy({ $0 >= 0 })
+        else {
+            return nil
+        }
+        var result = meal
+        result.name = name
+        result.slot = slot
+        result.at = at
+        result.kcal = kcal
+        result.proteinG = proteinG
+        result.carbsG = carbsG
+        result.fatG = fatG
+        if meal.kcal > 0 {
+            result.kcalLow = meal.kcalLow.map { $0 * kcal / meal.kcal }
+            result.kcalHigh = meal.kcalHigh.map { $0 * kcal / meal.kcal }
+        }
+        result.micros = meal.micros?.mapValues { $0 * servings }
+        return result
+    }
+
+    /// What a meal's calories and macros become at `servings` times the logged amount: (kcal, protein, carbs, fat).
+    public static func scaled(_ meal: Meal, servings: Double) -> (kcal: Double, proteinG: Double, carbsG: Double, fatG: Double) {
+        (meal.kcal * servings, meal.proteinG * servings, meal.carbsG * servings, meal.fatG * servings)
     }
 
     /// A meal typed in by hand: the calories given, or what the macros add up to when they're left out. Nil when

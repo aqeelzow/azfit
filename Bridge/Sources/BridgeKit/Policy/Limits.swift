@@ -1,3 +1,5 @@
+import AZModel
+
 /// Hard limits from the brief (docs/product-brief.html) and D-009/D-010. Div proposes; these decide.
 /// No setting changes them: the autonomy switches only choose between applying and asking.
 public enum Limits {
@@ -21,6 +23,11 @@ public enum Limits {
     public static let setsRange = 1...10
     public static let repsRange = 1...30
     public static let prescriptionMaxSetsStep = 3
+    /// Reps left in the tank Div may aim for, and the step that counts as small.
+    public static let targetRIRRange = 0...4
+    public static let targetRIRRoutineStep = 1
+    /// A renamed meal's name, in characters.
+    public static let mealNameLength = PlanChange.mealNameLength
     public static let volumeMaxDelta = 4
     public static let deloadWeeks = 1...2
     /// A swap lasts 1 to 12 weeks before the original comes back, or 0 for good.

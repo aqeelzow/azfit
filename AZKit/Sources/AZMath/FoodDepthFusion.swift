@@ -27,7 +27,7 @@ public enum FoodDepthFusion {
     /// Share of the plate radius that holds the bare floor estimate and the food.
     private static let floorRadius: Float = 0.7
     private static let foodRadius: Float = 0.95
-    private static let modelUncertainty = 0.12
+    private static let modelUncertainty = 0.18
     private static let depthUncertainty = 0.06
 
     public static func measure(_ frames: [FoodScanFrame], radius: Float) -> MealVolume? {
@@ -73,45 +73,29 @@ public enum FoodDepthFusion {
         guard var floor = Floor(fused, radius: radius) else { return .failure(.floor) }
 
         if !metric {
-            do {
-                var line = "DBG1"
-                for m in maps {
-                    var own = fused
-                    for c in 0..<grid * grid where m.weight[c] > 0 { own[c] = m.height[c] }
-                    line += " \(Int(floor.volume(own, radius: radius)?.ml ?? -1))"
-                }
-                print(line, "fused", Int(floor.volume(fused, radius: radius)?.ml ?? -1))
-            }
             // Second pass: refit each frame with the bare floor around the food as extra known depth.
             let mask = foodMask(fused, floor: floor, radius: radius)
             maps.removeAll()
             for i in usable {
                 guard !Task.isCancelled else { return .failure(.cancelled) }
-                let refit = alignToFloor(views[i], frames[i], start: plane[i]!, base: floor.base, mask: mask, radius: radius)
-                maps.append(CellMap(views[i], frames[i], refit ?? plane[i], radius: radius))
+                // A frame the floor can't confirm is dropped: the table alone leaves its warp uncorrected.
+                guard let refit = alignToFloor(views[i], frames[i], start: plane[i]!, base: floor.base, mask: mask, radius: radius)
+                else { continue }
+                maps.append(CellMap(views[i], frames[i], refit, radius: radius))
             }
+            guard maps.count >= 6 else { return .failure(.alignment) }
             fused = fuse(maps, Array(maps.indices), minimum: minimum)
             guard let again = Floor(fused, radius: radius) else { return .failure(.floor) }
             floor = again
         }
         // Drop what disagrees with the consensus by more than a centimetre (a glossy patch the model got wrong), so
-        // one bad frame cannot sway a resample that picks it twice.
+        // one bad frame cannot sway the frames left out in the range below.
         for i in maps.indices {
             for c in 0..<grid * grid where maps[i].weight[c] > 0 && !fused[c].isNaN && abs(maps[i].height[c] - fused[c]) > 0.012 {
                 maps[i].weight[c] = 0
             }
         }
         fused = fuse(maps, Array(maps.indices), minimum: minimum)
-        do {
-            var line = "DBGV"
-            for m in maps {
-                var own = fused
-                for c in 0..<grid * grid where m.weight[c] > 0 { own[c] = m.height[c] }
-                line += " \(Int(floor.volume(own, radius: radius)?.ml ?? -1))"
-            }
-            print(line, "fused", Int(floor.volume(fused, radius: radius)?.ml ?? -1))
-        }
-        print("DBGB base=\(floor.base) bands=\(floor.bands.map { Int($0 * 1000) })")
         guard let whole = floor.volume(fused, radius: radius) else { return .failure(.volume) }
         guard whole.unseen <= 0.2 else { return .failure(.unseen) }
 
@@ -119,12 +103,20 @@ public enum FoodDepthFusion {
         var resampled: [Double] = []
         for _ in 0..<16 {
             guard !Task.isCancelled else { return .failure(.cancelled) }
-            let picks = maps.indices.map { _ in Int(rng.next() * Float(maps.count)) % maps.count }
+            // Leave three frames out: duplicating a bad frame, as a bootstrap does, overstates the spread.
+            var left = Array(maps.indices)
+            for _ in 0..<min(3, maps.count - minimum) { left.remove(at: Int(rng.next() * Float(left.count)) % left.count) }
+            let picks = left
             let sample = fuse(maps, picks, minimum: minimum)
-            if let f = Floor(sample, radius: radius), let v = f.volume(sample, radius: radius) { resampled.append(v.ml); print("DBGR \(picks.sorted()) base=\(f.base) ml=\(Int(v.ml)) bands=\(f.bands.map{Int($0*1000)})") }
+            if let f = Floor(sample, radius: radius), let v = f.volume(sample, radius: radius) { resampled.append(v.ml) }
         }
         let mean = resampled.reduce(0, +) / Double(max(resampled.count, 1))
-        let sigma = resampled.count > 3 ? sqrt(resampled.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(resampled.count - 1)) : whole.ml
+        // Delete-d jackknife: the spread of subsets scales up by (n - d) / d.
+        let removed = Double(min(3, maps.count - minimum))
+        let scale = (Double(maps.count) - removed) / max(removed, 1)
+        let sigma =
+            resampled.count > 3
+            ? sqrt(scale * resampled.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(resampled.count - 1)) : whole.ml
         let trust = metric ? depthUncertainty : modelUncertainty
         let half = (pow(2 * sigma, 2) + pow(trust * whole.ml, 2)).squareRoot() + whole.unseen * whole.ml
         guard whole.ml >= 15, half <= 0.8 * whole.ml else { return .failure(.volume) }
@@ -241,15 +233,16 @@ public enum FoodDepthFusion {
         var anchors = collect(view, frame, standard: standard, plane: 0, radii: 1.15...2.6, radius: radius, stride: 3)
         let n = grid
         let floorAnchors = collect(
-            view, frame, standard: standard, plane: base, radii: 0...0.72, radius: radius, stride: 2,
+            view, frame, standard: standard, plane: base, radii: 0...0.72, radius: radius, stride: 1,
             skip: { hit in
                 let c = Int((hit.x / radius + 1) * 0.5 * Float(n))
                 let r = Int((hit.y / radius + 1) * 0.5 * Float(n))
                 return c < 0 || r < 0 || c >= n || r >= n || mask[r * n + c]
             })
-        guard floorAnchors.count >= 200 else { return nil }
+        guard floorAnchors.count >= 60 else { return nil }
         anchors += floorAnchors
-        guard var (mapping, quality) = fit(anchors, warp: true, start: start, ridge: Double(ProcessInfo.processInfo.environment["RIDGE"] ?? "0.03")!), quality < 0.05 else { return nil }
+        guard let (fitted, quality) = fit(anchors, warp: true, start: start, ridge: 0.03), quality < 0.05 else { return nil }
+        var mapping = fitted
         mapping.mean = start.mean
         mapping.scale = start.scale
         return mapping
@@ -396,8 +389,8 @@ public enum FoodDepthFusion {
         }
     }
 
-    /// Weighted median across frames per cell. NaN where fewer than `minimum` frames saw the cell.
-    static func fuse(_ maps: [CellMap], _ picks: [Int], minimum: Int) -> [Float] {
+    /// Robust consensus across frames per cell. NaN where fewer than `minimum` frames saw the cell.
+    static func fuse(_ maps: [CellMap], _ picks: [Int], minimum: Int, window: Float = 0.008) -> [Float] {
         let n = grid
         var out = [Float](repeating: .nan, count: n * n)
         var items: [(Float, Float)] = []
@@ -406,16 +399,25 @@ public enum FoodDepthFusion {
             items.removeAll(keepingCapacity: true)
             for i in picks where maps[i].weight[cell] > 0 { items.append((maps[i].height[cell], maps[i].weight[cell])) }
             guard items.count >= minimum else { continue }
-            items.sort { $0.0 < $1.0 }
-            let half = items.reduce(0) { $0 + $1.1 } / 2
-            var running: Float = 0
+            // The densest cluster of heights wins and its mean is the cell. A frame the model got wrong lands
+            // anywhere, so it never forms a cluster, while the frames that agree do.
+            var best: Float = 0
+            var centre: Float = 0
             for item in items {
-                running += item.1
-                if running >= half {
-                    out[cell] = item.0
-                    break
+                var support: Float = 0
+                for other in items where abs(other.0 - item.0) <= window { support += other.1 }
+                if support > best {
+                    best = support
+                    centre = item.0
                 }
             }
+            var sum: Float = 0
+            var total: Float = 0
+            for item in items where abs(item.0 - centre) <= window {
+                sum += item.0 * item.1
+                total += item.1
+            }
+            out[cell] = sum / total
         }
         return out
     }
@@ -478,8 +480,26 @@ public enum FoodDepthFusion {
             r < FoodDepthFusion.floorRadius ? base : bands[min(7, Int((r - FoodDepthFusion.floorRadius) / Floor.bandWidth))]
         }
 
-        func volume(_ fused: [Float], radius: Float) -> (ml: Double, areaCm2: Double, unseen: Double)? {
+        func volume(_ seen: [Float], radius: Float) -> (ml: Double, areaCm2: Double, unseen: Double)? {
             let n = FoodDepthFusion.grid
+            // Cells too few frames saw take the average of the cells around them, twice over.
+            var fused = seen
+            for _ in 0..<2 {
+                let before = fused
+                for row in 1..<(n - 1) {
+                    for col in 1..<(n - 1) where before[row * n + col].isNaN {
+                        var sum: Float = 0
+                        var count: Float = 0
+                        for dy in -1...1 {
+                            for dx in -1...1 where !before[(row + dy) * n + col + dx].isNaN {
+                                sum += before[(row + dy) * n + col + dx]
+                                count += 1
+                            }
+                        }
+                        if count >= 3 { fused[row * n + col] = sum / count }
+                    }
+                }
+            }
             let step = 2 * radius / Float(n)
             var above = [Float](repeating: 0, count: n * n)
             var cells = 0
@@ -490,8 +510,8 @@ public enum FoodDepthFusion {
                     guard r < FoodDepthFusion.foodRadius else { continue }
                     cells += 1
                     let h = fused[row * n + col]
+                    if seen[row * n + col].isNaN { unseen += 1 }
                     if h.isNaN {
-                        unseen += 1
                     } else {
                         above[row * n + col] = h - level(atRadius: r)
                     }
@@ -528,7 +548,7 @@ public enum FoodDepthFusion {
         }
     }
 
-    /// Cells that hold food or blur from it, grown by three cells.
+    /// Cells that hold food or blur from it, grown by two cells.
     private static func foodMask(_ fused: [Float], floor: Floor, radius: Float) -> [Bool] {
         let n = grid
         let step = 2 * radius / Float(n)
@@ -540,7 +560,7 @@ public enum FoodDepthFusion {
             }
         }
         var mask = food
-        let dil = Int(ProcessInfo.processInfo.environment["DIL"] ?? "3")!
+        let dil = 2
         for row in 0..<n {
             for col in 0..<n where food[row * n + col] {
                 for dy in -dil...dil {

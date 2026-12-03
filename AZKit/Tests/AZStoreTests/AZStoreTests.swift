@@ -73,8 +73,8 @@ func person(days: Int = 4) -> Profile {
         #expect(data.profile.calorieFloorKcal == 1_800)  // BMR: 820 + 1,125 - 150 + 5
         #expect(data.profile.caloriesKcal > 0)
         #expect(data.plan.first?.day == "Monday")
-        #expect(data.plan.first?.exercises.first?.exercise == "Barbell bench press")
-        #expect(data.workouts.first?.sets.first?.exercise == "Barbell bench press")
+        #expect(data.plan.first?.exercises.first?.exercise == "Barbell Bench Press")
+        #expect(data.workouts.first?.sets.first?.exercise == "Barbell Bench Press")
         #expect(data.days.first?.complete == true)
         #expect(data.days.first?.meals.first?.kcal == 650)
         #expect(data.waist.map(\.cm) == [84])
@@ -129,13 +129,13 @@ func person(days: Int = 4) -> Profile {
     @Test func logoutBackupIncludesLocalCustomFoodsAndWipeClearsTheAccount() throws {
         let phone = try AZStore.inMemory()
         try phone.start(person(), weightKg: 82, today: "2026-11-25")
-        let food = CustomFood(name: "Test bar", servingLabel: "1 bar", kcal: 200, proteinG: 20, carbsG: 22, fatG: 6)
+        let food = CustomFood(name: "Test Bar", servingLabel: "1 bar", kcal: 200, proteinG: 20, carbsG: 22, fatG: 6)
         try phone.saveCustomFood(food)
         let bridge = try AZStore.inMemory()
         let backup = try phone.snapshot()
         #expect(backup.rows.contains { $0.table == "custom_food" && $0.id == food.id.uuidString.lowercased() })
         try bridge.apply(backup, from: "phone")
-        #expect(try bridge.customFoods().map(\.name) == ["Test bar"])
+        #expect(try bridge.customFoods().map(\.name) == ["Test Bar"])
         let bridgeLogBefore = try bridge.lastSeq()
         try phone.wipeAccountData(WipeCheck(newestSeq: try phone.lastSeq(), discardingUnsaved: true, peer: "bridge"))
         #expect(try phone.profile() == nil)
@@ -143,7 +143,7 @@ func person(days: Int = 4) -> Profile {
         // The wipe is never sent as deletions, and the Mac's copy is untouched.
         #expect(try phone.changes(after: 0).rows.isEmpty)
         #expect(try bridge.lastSeq() == bridgeLogBefore)
-        #expect(try bridge.customFoods().map(\.name) == ["Test bar"])
+        #expect(try bridge.customFoods().map(\.name) == ["Test Bar"])
         #expect(try bridge.profile() != nil)
     }
 
@@ -155,12 +155,12 @@ func person(days: Int = 4) -> Profile {
 
         let bridge = try AZStore.inMemory()
         try bridge.start(person(), weightKg: nil, today: "2026-11-25")
-        let remote = CustomFood(name: "Remote food", servingLabel: "1", kcal: 20, proteinG: 2, carbsG: 2, fatG: 2)
+        let remote = CustomFood(name: "Remote Food", servingLabel: "1", kcal: 20, proteinG: 2, carbsG: 2, fatG: 2)
         try bridge.saveCustomFood(remote)
         try phone.restore(bridge.snapshot(), phoneSeqOnBridge: 0, from: "bridge")
 
         let restoredNames = try phone.customFoods().map(\.name)
-        #expect(restoredNames == ["Remote food"])
+        #expect(restoredNames == ["Remote Food"])
         try phone.wipeAccountData(WipeCheck(newestSeq: try phone.lastSeq(), discardingUnsaved: true, peer: "bridge"))
         #expect(try phone.customFoods().isEmpty)
     }

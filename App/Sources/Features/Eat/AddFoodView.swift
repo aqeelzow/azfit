@@ -146,7 +146,7 @@ struct AddFoodView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(food.name).font(.az(16, .bold)).lineLimit(1)
+                    Text(food.displayName).font(.az(16, .bold)).lineLimit(1)
                     if !food.detail.isEmpty {
                         Text(food.detail).font(.az(13.5)).foregroundStyle(AZColor.muted).lineLimit(1)
                     }
@@ -172,7 +172,7 @@ struct AddFoodView: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(hit.name).font(.az(16, .bold)).lineLimit(1)
+                    Text(FoodName.title(hit.name)).font(.az(16, .bold)).lineLimit(1)
                     let detail = [hit.brand, hit.serving].compactMap { $0 }.joined(separator: " · ")
                     if !detail.isEmpty {
                         Text(detail).font(.az(13.5)).foregroundStyle(AZColor.muted).lineLimit(1)
@@ -196,12 +196,12 @@ struct AddFoodView: View {
     private func recentRow(_ recent: RecentMeal) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(recent.meal.name).font(.az(16, .bold)).lineLimit(1)
+                Text(recent.meal.displayName).font(.az(16, .bold)).lineLimit(1)
                 Text("\(Int(recent.meal.kcal.rounded()).grouped) kcal · \(DescribeMealView.macros(recent.meal))")
                     .font(.az(13.5)).foregroundStyle(AZColor.muted).monospacedDigit().lineLimit(1)
             }
             Spacer(minLength: 8)
-            IconButton(systemImage: "plus", label: "Add \(recent.meal.name) to \(slot.title)", size: 38) { log(recent.meal) }
+            IconButton(systemImage: "plus", label: "Add \(recent.meal.displayName) to \(slot.title)", size: 38) { log(recent.meal) }
         }
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)
@@ -276,7 +276,9 @@ struct AddFoodView: View {
     }
 
     private func log(_ meal: Meal) {
-        guard (try? environment.store.logMeal(meal.again(day: environment.today, slot: slot))) != nil else { return }
+        guard (try? environment.store.logMeal(meal.again(day: environment.logDay, at: environment.logTime(), slot: slot))) != nil else {
+            return
+        }
         environment.changed()
         router.show(.eat)
     }

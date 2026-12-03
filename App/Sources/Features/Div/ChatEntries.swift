@@ -71,8 +71,8 @@ struct ChatEntries: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(summary.title).font(.az(14.5, .bold))
                 Text(Self.detail(summary.detail, status)).font(.az(13)).foregroundStyle(applied ? AZColor.divMuted : AZColor.muted)
+                    .lineLimit(1)
             }
-            .lineLimit(1)
             Spacer(minLength: 0)
             if let id {
                 switch status {
@@ -122,7 +122,8 @@ struct ChatEntries: View {
         switch change {
         case .swapExercise: "arrow.left.arrow.right"
         case .moveSession: "calendar"
-        case .setLoad, .setPrescription: "scalemass"
+        case .setLoad, .setPrescription, .setTargetRIR: "scalemass"
+        case .renameMeal: "fork.knife"
         case .addCustomExercise: "plus"
         case .changeVolume: "chart.bar"
         case .scheduleDeload: "arrow.down.right"

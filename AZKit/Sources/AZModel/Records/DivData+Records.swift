@@ -69,7 +69,7 @@ extension DivData {
                 exercises: r.plannedExercises.filter { $0.sessionID == session.id }.sorted { $0.position < $1.position }.map {
                     PlannedExercise(
                         exercise: name($0.exerciseID), sets: $0.sets, repMin: $0.repMin, repMax: $0.repMax, loadKg: $0.loadKg ?? 0,
-                        hitTopOfRangeSessions: $0.hitTopOfRangeSessions)
+                        hitTopOfRangeSessions: $0.hitTopOfRangeSessions, targetRir: $0.effectiveTargetRIR)
                 })
         }
         weighIns = r.weighIns.sorted { $0.at < $1.at }.map { WeighIn(date: $0.day, kg: $0.kg) }
@@ -86,8 +86,8 @@ extension DivData {
                 date: day, complete: complete[day] ?? false,
                 meals: meals.filter { $0.day == day }.sorted { $0.at < $1.at }.map {
                     Meal(
-                        time: time.string(from: $0.at), name: $0.name, kcal: $0.kcal, proteinG: $0.proteinG, carbsG: $0.carbsG,
-                        fatG: $0.fatG)
+                        id: $0.id.uuidString.lowercased(), time: time.string(from: $0.at), name: $0.name, kcal: $0.kcal,
+                        proteinG: $0.proteinG, carbsG: $0.carbsG, fatG: $0.fatG)
                 })
         }
         workouts = r.workouts.filter { !$0.skipped }.sorted { $0.startedAt < $1.startedAt }.map { workout in

@@ -1,5 +1,5 @@
 import CoreImage
-import CoreML
+@preconcurrency import CoreML
 import CoreVideo
 
 /// Depth Anything V2 Small (Apache-2.0) as a Core ML model: relative depth from one camera image (D-048).
@@ -8,7 +8,7 @@ nonisolated enum FoodDepthModel {
     static let inputWidth = 518
     static let inputHeight = 392
     private static let context = CIContext()
-    private static let model: MLModel? = {
+    nonisolated(unsafe) private static let model: MLModel? = {
         guard let url = Bundle.main.url(forResource: "DepthAnythingV2SmallF16", withExtension: "mlmodelc") else { return nil }
         return try? MLModel(contentsOf: url, configuration: MLModelConfiguration())
     }()
@@ -24,7 +24,9 @@ nonisolated enum FoodDepthModel {
         let fitted = image.transformed(
             by: CGAffineTransform(scaleX: CGFloat(inputWidth) / image.extent.width, y: CGFloat(inputHeight) / image.extent.height))
         context.render(fitted, to: input)
-        guard let result = try? model.prediction(from: MLDictionaryFeatureProvider(dictionary: ["image": MLFeatureValue(pixelBuffer: input)])),
+        guard
+            let result = try? model.prediction(
+                from: MLDictionaryFeatureProvider(dictionary: ["image": MLFeatureValue(pixelBuffer: input)])),
             let output = result.featureValue(for: "depth")?.imageBufferValue,
             CVPixelBufferGetPixelFormatType(output) == kCVPixelFormatType_OneComponent16Half
         else { return nil }

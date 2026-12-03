@@ -264,7 +264,7 @@ func tempStore() -> PairingStore {
 
         let outcome = await jobs.handle(Request(job: .logoutBackup(snapshot), person: person))
         #expect(outcome == .backupConfirmed(snapshot.rows.count))
-        #expect(try people.store(for: person).customFoods().map(\.name) == ["Test bar"])
+        #expect(try people.store(for: person).customFoods().map(\.name) == ["Test Bar"])
         #expect(await jobs.handle(Request(job: .logoutBackup(snapshot), person: nil)) == .failed("Finish setting up AZfit first."))
     }
 

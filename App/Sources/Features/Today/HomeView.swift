@@ -18,12 +18,12 @@ struct HomeView: View {
                     LargeTitle(caption: AppEnvironment.caption(today), title: environment.greeting)
                     Spacer()
                     Button {
-                        router.push(.memory)
+                        router.push(.chat)
                     } label: {
                         DivAvatar(size: 44)
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Div")
+                    .accessibilityLabel("Chat with Div")
                 }
                 WeekStrip((try? store.week(today: today)) ?? []) { day in
                     router.showTrain(on: day.day)

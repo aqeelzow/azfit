@@ -1,3 +1,4 @@
+import AZModel
 import Foundation
 
 /// The workout clock with pauses (D-043). The stored workout keeps its real start; pausing only moves the date the
@@ -23,6 +24,11 @@ public struct WorkoutClock: Sendable, Equatable, Codable {
     /// Workout time at `now`, not counting pauses. Frozen while paused.
     public func elapsed(at now: Date) -> TimeInterval {
         max(0, (pausedAt ?? now).timeIntervalSince(countsFrom))
+    }
+
+    /// All time paused up to `now`, including a pause still going.
+    public func pausedTime(at now: Date) -> TimeInterval {
+        pausedTotal + (pausedAt.map { max(0, now.timeIntervalSince($0)) } ?? 0)
     }
 
     /// Stops the clock. Pausing a paused clock does nothing.
@@ -121,43 +127,5 @@ public struct WorkoutProgress: Sendable, Equatable {
     }
 }
 
-/// Title Case for names shown on the Lock Screen: "Lat pulldown" is "Lat Pulldown". A word that already has a capital
-/// ("RDL", "EZ-bar") is left as written, and short joining words stay lowercase unless they come first or last.
-public enum TitleCase {
-    static let minor: Set<String> = [
-        "a", "an", "and", "as", "at", "but", "by", "for", "in", "nor", "of", "on", "or", "per", "the", "to", "vs", "via", "with", "x",
-    ]
-
-    public static func apply(_ text: String) -> String {
-        let words = text.split(separator: " ", omittingEmptySubsequences: false)
-        let last = words.lastIndex { !$0.isEmpty }
-        let first = words.firstIndex { !$0.isEmpty }
-        return words.enumerated().map { index, word -> String in
-            let word = String(word)
-            if word.contains(where: \.isUppercase) { return word }
-            if minor.contains(word), index != first, index != last { return word }
-            return capitalizeParts(word)
-        }
-        .joined(separator: " ")
-    }
-
-    /// Capitalizes the first letter of each part split by "-" or "/": "single-leg" is "Single-Leg".
-    private static func capitalizeParts(_ word: String) -> String {
-        var result = ""
-        var atStart = true
-        for character in word {
-            if atStart, character.isLetter {
-                result += character.uppercased()
-                atStart = false
-            } else {
-                result.append(character)
-                if character == "-" || character == "/" {
-                    atStart = true
-                } else if character.isLetter || character.isNumber {
-                    atStart = false
-                }
-            }
-        }
-        return result
-    }
-}
+/// Forwards to `AZModel.TitleCase`, which lives there so the exercise library can title-case custom names too.
+public typealias TitleCase = AZModel.TitleCase

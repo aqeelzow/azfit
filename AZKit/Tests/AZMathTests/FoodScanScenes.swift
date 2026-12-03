@@ -67,7 +67,6 @@ struct FoodScanSceneRender {
                 triangles.append(ScanTriangle(a: near[i], b: far[j], c: near[j], material: material))
             }
         }
-        print("SCENE seed=\(seed) r=\(radius) base=\(base) az=\(azimuth) el=\(elevation*57.3) arc=\(arc*57.3) dist=\(distance) drift=\(drift) rot=\(rotationDrift*57.3) plane=\(planeError)")
         let lip = bowl ? rng.sample(0.042, 0.066) : rng.sample(0.009, 0.017)
         let well = bowl ? Float(0.43) : rng.sample(0.75, 0.86)
         connect(ring(0, base), ring(well, base), 1)
@@ -133,7 +132,7 @@ struct FoodScanSceneRender {
 
     /// Ten views along the arc with the depth a monocular model would give. Poses carry the drift and plane error
     /// ARKit would, the depth is taken from the true scene.
-    func frames(width: Int = 320, count: Int = 10, lidar: Bool = false) -> [FoodScanFrame] {
+    func frames(width: Int = 256, count: Int = 8, lidar: Bool = false) -> [FoodScanFrame] {
         (0..<count).map { render(view: $0, of: count, width: width, lidar: lidar) }
     }
 
@@ -211,14 +210,13 @@ func simulatedDepthModel(inverseDepth w: [Float], width: Int, height: Int, rng: 
     var p = w.map { ($0 - zero) * slope }
     let low = p.min() ?? 0
     let span = max(1e-3, (p.max() ?? 1) - low)
-    let env = ProcessInfo.processInfo.environment
     let phases = (0..<8).map { _ in rng.sample(0, 6.28) }
     for y in 0..<height {
         for x in 0..<width {
             let fx = Float(x) / Float(width)
             let fy = Float(y) / Float(height)
-            let scale = (env["NOWARP"] != nil ? 0 : 0.02) * sin(6.28 * (1.3 * fx + 0.4 * fy) + phases[0]) * cos(6.28 * 0.8 * fy + phases[1])
-            let shift = (env["NOWARP"] != nil ? 0 : 0.012) * span * sin(6.28 * (0.7 * fx - 0.9 * fy) + phases[2]) * cos(6.28 * 1.1 * fx + phases[3])
+            let scale = 0.02 * sin(6.28 * (1.3 * fx + 0.4 * fy) + phases[0]) * cos(6.28 * 0.8 * fy + phases[1])
+            let shift = 0.012 * span * sin(6.28 * (0.7 * fx - 0.9 * fy) + phases[2]) * cos(6.28 * 1.1 * fx + phases[3])
             p[y * width + x] = p[y * width + x] * (1 + scale) + shift
         }
     }
@@ -231,8 +229,8 @@ func simulatedDepthModel(inverseDepth w: [Float], width: Int, height: Int, rng: 
         }
     }
     p = blurred
-    for i in p.indices { p[i] += (rng.unit() + rng.unit() - 1) * (env["NONOISE"] != nil ? 0 : 0.006) * span }
-    if rng.unit() < 0.6 && env["NOGARB"] == nil {
+    for i in p.indices { p[i] += (rng.unit() + rng.unit() - 1) * 0.006 * span }
+    if rng.unit() < 0.6 {
         for _ in 0..<(1 + Int(rng.unit() * 2)) {
             let cx = rng.sample(0.25, 0.75) * Float(width)
             let cy = rng.sample(0.25, 0.75) * Float(height)

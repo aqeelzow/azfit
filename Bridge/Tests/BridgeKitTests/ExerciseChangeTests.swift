@@ -46,6 +46,19 @@ import Testing
         #expect(try check(.setPrescription(exercise: "Snatch", sets: 3, repMin: 6, repMax: 10)) == .refuse)
     }
 
+    @Test func repsLeftTargetFollowsTheSwitchAndStaysInRange() throws {
+        // Bench press has no target of its own, so it is 2.
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: 1)) == .apply)
+        #expect(try check(.setTargetRIR(exercise: "bench presses", rir: 3)) == .apply)
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: 1), .askFirst) == .propose)
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: 0)) == .propose)  // 2 steps
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: 4)) == .propose)
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: 2)) == .refuse)  // no change
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: 5)) == .refuse)
+        #expect(try check(.setTargetRIR(exercise: "Bench press", rir: -1)) == .refuse)
+        #expect(try check(.setTargetRIR(exercise: "Snatch", rir: 1)) == .refuse)
+    }
+
     @Test func aCustomExerciseIsCheckedBeforeItIsAdded() throws {
         #expect(try check(.addCustomExercise(name: "Zottman curl", muscles: ["biceps", "forearms"], equipment: "dumbbell")) == .apply)
         #expect(try check(.addCustomExercise(name: "Zottman curl", muscles: [], equipment: "other"), .askFirst) == .apply)
@@ -56,12 +69,44 @@ import Testing
         #expect(try check(.addCustomExercise(name: "Standing DB Bicep Curl", muscles: ["biceps"], equipment: "dumbbell")) == .refuse)
     }
 
+    @Test func renamingAMealAppliesAloneAndRefusesTheUnusable() throws {
+        let meal = try #require(try chatData().days.flatMap(\.meals).first { $0.name == "Chicken shawarma plate" })
+        let id = try #require(meal.id)
+        let request = Proposal(.renameMeal(mealID: id, name: " falafel plate "), reason: "You identified your lunch as falafel.")
+        var context = try PlanContext(chat: chatData())
+        let checked = ChangePolicy.check([request], context: context, autonomy: .askFirst)[0]
+        #expect(checked.verdict == .apply)
+        let twice = ChangePolicy.check([request, request], context: context, autonomy: .allOn)
+        #expect(twice.map(\.verdict) == [.apply, .refuse])
+        #expect(checked.item.reason == request.reason)
+        #expect(checked.item.change.summary.title == "Renamed Meal: Chicken Shawarma Plate → Falafel Plate")
+        #expect(try check(.renameMeal(mealID: id, name: String(repeating: "a", count: 60))) == .apply)
+        #expect(try check(.renameMeal(mealID: id, name: "A")) == .apply)
+        #expect(try check(.renameMeal(mealID: id.uppercased(), name: "  Falafel Plate ", from: nil), .askFirst) == .apply)
+        #expect(try check(.renameMeal(mealID: id, name: "Chicken Shawarma Plate", from: nil)) == .refuse)  // no change
+        #expect(try check(.renameMeal(mealID: id, name: "   ", from: nil)) == .refuse)
+        #expect(try check(.renameMeal(mealID: id, name: String(repeating: "a", count: 61), from: nil)) == .refuse)
+        #expect(try check(.renameMeal(mealID: UUID().uuidString, name: "Falafel Plate", from: nil)) == .refuse)
+        // The weekly review has no meals to name.
+        context.meals = nil
+        #expect(ChangePolicy.check([request], context: context, autonomy: .allOn)[0].verdict == .refuse)
+    }
+
     @Test func theNewChangesDecodeFromDivsJSON() throws {
         let text = """
             {"type":"set_prescription","exercise":"Bench press","sets":4,"rep_min":6,"rep_max":8,"reason":"r","evidence":[]}
             """
         let proposal = try DivJSON.decode(Proposal.self, from: Data(text.utf8))
         #expect(proposal.change == .setPrescription(exercise: "Bench press", sets: 4, repMin: 6, repMax: 8))
+        let rir = #"{"type":"set_target_rir","exercise":"Bench press","rir":1,"reason":"r","evidence":[]}"#
+        let rirProposal = try DivJSON.decode(Proposal.self, from: Data(rir.utf8))
+        #expect(rirProposal.change == .setTargetRIR(exercise: "Bench press", rir: 1))
+        #expect(rirProposal.change.summary.title == "Bench press: Reps Left Target 1")
+        #expect(try DivJSON.decode(Proposal.self, from: DivJSON.encode(rirProposal, pretty: false)) == rirProposal)
+        let rename = #"{"type":"rename_meal","meal_id":"abc","name":"falafel plate","reason":"r","evidence":[]}"#
+        let renamed = try DivJSON.decode(Proposal.self, from: Data(rename.utf8))
+        #expect(renamed.change == .renameMeal(mealID: "abc", name: "falafel plate"))
+        #expect(try DivJSON.decode(Proposal.self, from: DivJSON.encode(renamed, pretty: false)) == renamed)
         let custom = """
             {"type":"add_custom_exercise","name":"Zottman curl","muscles":["biceps"],"equipment":"dumbbell","reason":"r","evidence":[]}
             """
@@ -82,7 +127,7 @@ import Testing
             return try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
         }
         let found = try search(["query": "standing DB bicep curl"])
-        #expect((found["match"] as? [String: Any])?["name"] as? String == "Dumbbell curl")
+        #expect((found["match"] as? [String: Any])?["name"] as? String == "Dumbbell Curl")
         let custom = try search(["query": "zottman curls"])
         #expect((custom["match"] as? [String: Any])?["custom"] as? Bool == true)
         let none = try search(["query": "wall angel"])

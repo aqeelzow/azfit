@@ -61,8 +61,8 @@ import Testing
             return
         }
 
-        #expect(try people.store(for: samID).customFoods().map(\.name) == ["Sam's bar"])
-        #expect(try people.store(for: alexID).customFoods().map(\.name) == ["Alex's bar"])
+        #expect(try people.store(for: samID).customFoods().map(\.name) == ["Sam's Bar"])
+        #expect(try people.store(for: alexID).customFoods().map(\.name) == ["Alex's Bar"])
         #expect(try people.people().count == 2)
     }
 }

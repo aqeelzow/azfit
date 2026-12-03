@@ -200,3 +200,20 @@ func session(_ name: String) throws -> SessionReport { try fixture("session-revi
         #expect(Targets.startingProtein(goal: .cut) == 2.1)
     }
 }
+
+@Suite struct ChartAxisTests {
+    @Test func ticksAreRoundAndInsideTheRange() {
+        #expect(ChartAxis.ticks(low: 165.2, high: 171.3) == [166, 168, 170])
+        #expect(ChartAxis.ticks(low: 0, high: 1).allSatisfy { $0 >= 0 && $0 <= 1 })
+        #expect(ChartAxis.ticks(low: 5, high: 5).isEmpty)
+    }
+}
+
+@Test func gramTargetsTurnIntoPercentsThatAddUpTo100() throws {
+    // 159 g protein (636 kcal), 64 g fat (576 kcal), carbs the rest of 2,300.
+    let split = try #require(Targets.split(kcal: 2300, proteinG: 159, carbsG: nil, fatG: 64))
+    #expect(split.protein == 28 && split.fat == 25 && split.carbs == 47)
+    let typed = try #require(Targets.split(kcal: 2000, proteinG: 150, carbsG: 200, fatG: 67))
+    #expect(typed.protein + typed.carbs + typed.fat == 100)
+    #expect(Targets.split(kcal: 0, proteinG: 1, carbsG: 1, fatG: 1) == nil)
+}

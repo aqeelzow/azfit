@@ -133,6 +133,42 @@
             "properties": {
               "type": {
                 "type": "string",
+                "const": "set_target_rir"
+              },
+              "exercise": {
+                "type": "string",
+                "description": "Exactly as named in the plan."
+              },
+              "rir": {
+                "type": "integer",
+                "description": "Reps to leave in the tank, 0 to 4. A step of 1 from the current target applies; more asks."
+              },
+              "reason": {
+                "type": "string",
+                "description": "One sentence the user will read, with the number it rests on."
+              },
+              "evidence": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "The specific numbers from the data this rests on."
+              }
+            },
+            "required": [
+              "type",
+              "exercise",
+              "rir",
+              "reason",
+              "evidence"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
                 "const": "set_prescription"
               },
               "exercise": {

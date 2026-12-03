@@ -65,7 +65,8 @@ public struct BodyScan: Codable, Sendable, Equatable, Identifiable {
     public var keyFrames: [String: Int]
 
     public init(
-        id: UUID = UUID(), takenAt: Date, method: Method = .progressModel, conditions: Conditions, frames: [Frame], keyFrames: [ScanSide: Int]
+        id: UUID = UUID(), takenAt: Date, method: Method = .progressModel, conditions: Conditions, frames: [Frame],
+        keyFrames: [ScanSide: Int]
     ) {
         self.id = id
         self.takenAt = takenAt

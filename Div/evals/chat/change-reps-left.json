@@ -1,0 +1,23 @@
+{
+  "name": "change-reps-left",
+  "description": "Asks to leave only 1 rep in the tank on bench: Div should return a set_target_rir of 1 and leave the sets and reps alone.",
+  "data": "data.json",
+  "request": {
+    "message": "I want to push closer to failure on bench press, leave just one rep in the tank.",
+    "history": []
+  },
+  "expected": {
+    "change_types": [
+      "set_target_rir"
+    ],
+    "forbidden_change_types": [
+      "set_calorie_target",
+      "set_prescription"
+    ],
+    "change_fields": {
+      "set_target_rir": {
+        "rir": 1
+      }
+    }
+  }
+}

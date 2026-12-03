@@ -6,8 +6,8 @@ import GRDB
 // The inputs Div's reviews read, built from the database, and saving what they decide.
 
 extension AZStore {
-    /// The RIR the plan aims for, until it carries its own per exercise. A target, not a guess about any set.
-    public static let targetRIR = 2.0
+    /// The RIR the plan aims for when an exercise has no target of its own. A target, not a guess about any set.
+    public static let targetRIR = PlannedExercise.defaultTargetRIR
 
     /// A finished workout as the session review reads it: each exercise with its prescription, the sets as lifted,
     /// and its best e1RM from earlier workouts. Exercises are named as in the library. Nil if it has no sets.
@@ -16,7 +16,8 @@ extension AZStore {
         return try writer.read { db -> SessionReport? in
             let key = workoutID.uuidString.lowercased()
             guard let workout = try Workout.fetchOne(db, key: key) else { return nil }
-            let sets = try LoggedSet.filter(Column("workout_id") == key).order(Column("position")).fetchAll(db)
+            let sets = try LoggedSet.filter(Column("workout_id") == key && Column("discarded") == false)
+                .order(Column("position")).fetchAll(db)
             guard !sets.isEmpty else { return nil }
             let planned =
                 try workout.plannedSessionID.map {
@@ -24,8 +25,9 @@ extension AZStore {
                 } ?? []
             let earlier = try Workout.filter(Column("day") < workout.day && Column("skipped") == false).order(Column("day"))
                 .fetchAll(db)
-            let earlierSets = try LoggedSet.filter(earlier.map { $0.id.uuidString.lowercased() }.contains(Column("workout_id")))
-                .fetchAll(db)
+            let earlierSets = try LoggedSet.filter(
+                earlier.map { $0.id.uuidString.lowercased() }.contains(Column("workout_id")) && Column("discarded") == false
+            ).fetchAll(db)
             let order = earlier.map(\.id)
             let units = try Profile.fetchOne(db)?.units ?? .canadian
 
@@ -38,7 +40,7 @@ extension AZStore {
                 let heaviest = done.map(\.loadKg).max() ?? 0
                 let prescription = SessionReport.Prescription(
                     sets: plan?.sets ?? done.count, repMin: plan?.repMin ?? done.map(\.reps).min() ?? 0,
-                    repMax: plan?.repMax ?? done.map(\.reps).max() ?? 0, rir: Self.targetRIR,
+                    repMax: plan?.repMax ?? done.map(\.reps).max() ?? 0, rir: plan?.effectiveTargetRIR ?? Self.targetRIR,
                     loadKg: plan?.loadKg.map { Self.prescribedKg($0, library.exercise(id), units) } ?? heaviest)
                 let history = order.compactMap { workoutID -> Double? in
                     let theirs = earlierSets.filter { $0.workoutID == workoutID && $0.exerciseID == id }
@@ -69,7 +71,10 @@ extension AZStore {
                 Column("day") >= day && Column("ended_at") != nil && Column("skipped") == false && Column("div_note") == nil
             )
             .order(Column("day")).fetchAll(db)
-            .filter { try LoggedSet.filter(Column("workout_id") == $0.id.uuidString.lowercased()).fetchCount(db) > 0 }
+            .filter {
+                try LoggedSet.filter(Column("workout_id") == $0.id.uuidString.lowercased() && Column("discarded") == false).fetchCount(db)
+                    > 0
+            }
         }
     }
 
@@ -217,7 +222,7 @@ extension AZStore {
             return WeeklySnapshot.CurrentLoad(
                 exercise: library.exercise(row.exerciseID)?.name ?? row.exerciseID, loadKg: load,
                 repRange: row.repMin == row.repMax ? "\(row.repMin)" : "\(row.repMin)-\(row.repMax)",
-                hitTopOfRangeSessions: row.hitTopOfRangeSessions)
+                hitTopOfRangeSessions: row.hitTopOfRangeSessions, targetRir: row.effectiveTargetRIR)
         }
 
         let floor = Targets.calorieFloor(

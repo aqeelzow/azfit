@@ -180,10 +180,18 @@ public struct PlannedExercise: Codable, Sendable, Equatable, Identifiable {
     /// When Div swapped this in: what it replaced, and the day the original comes back (nil keeps the swap).
     public var swappedFromID: String?
     public var swapEndsDay: String?
+    /// Reps to leave in the tank (0 to 4). Nil is the default, 2.
+    public var targetRIR: Double?
+
+    public static let defaultTargetRIR = 2.0
+
+    /// The target in use: the exercise's own, or the default.
+    public var effectiveTargetRIR: Double { targetRIR ?? Self.defaultTargetRIR }
 
     public init(
         id: UUID = UUID(), sessionID: UUID, exerciseID: String, position: Int, sets: Int, repMin: Int, repMax: Int,
-        loadKg: Double? = nil, hitTopOfRangeSessions: Int = 0, swappedFromID: String? = nil, swapEndsDay: String? = nil
+        loadKg: Double? = nil, hitTopOfRangeSessions: Int = 0, swappedFromID: String? = nil, swapEndsDay: String? = nil,
+        targetRIR: Double? = nil
     ) {
         self.id = id
         self.sessionID = sessionID
@@ -196,6 +204,7 @@ public struct PlannedExercise: Codable, Sendable, Equatable, Identifiable {
         self.hitTopOfRangeSessions = hitTopOfRangeSessions
         self.swappedFromID = swappedFromID
         self.swapEndsDay = swapEndsDay
+        self.targetRIR = targetRIR
     }
 }
 
@@ -210,10 +219,12 @@ public struct Workout: Codable, Sendable, Equatable, Identifiable {
     public var skipped: Bool
     /// Div's note after the session review, once it has run.
     public var divNote: String?
+    /// Seconds spent paused, set when the workout is finished.
+    public var pausedSeconds: Double?
 
     public init(
         id: UUID = UUID(), plannedSessionID: UUID? = nil, name: String, day: String, startedAt: Date = .now,
-        endedAt: Date? = nil, skipped: Bool = false, divNote: String? = nil
+        endedAt: Date? = nil, skipped: Bool = false, divNote: String? = nil, pausedSeconds: Double? = nil
     ) {
         self.id = id
         self.plannedSessionID = plannedSessionID
@@ -223,6 +234,7 @@ public struct Workout: Codable, Sendable, Equatable, Identifiable {
         self.endedAt = endedAt
         self.skipped = skipped
         self.divNote = divNote
+        self.pausedSeconds = pausedSeconds
     }
 }
 
@@ -237,10 +249,12 @@ public struct LoggedSet: Codable, Sendable, Equatable, Identifiable {
     /// Reps in reserve: the most important input in the app (brief). Nil if not given.
     public var rir: Double?
     public var at: Date
+    /// The person deleted it. Kept, never removed, and left out of every stat. Undo clears it.
+    public var discarded: Bool
 
     public init(
         id: UUID = UUID(), workoutID: UUID, exerciseID: String, position: Int, loadKg: Double, reps: Int, rir: Double?,
-        at: Date = .now
+        at: Date = .now, discarded: Bool = false
     ) {
         self.id = id
         self.workoutID = workoutID
@@ -250,6 +264,21 @@ public struct LoggedSet: Codable, Sendable, Equatable, Identifiable {
         self.reps = reps
         self.rir = rir
         self.at = at
+        self.discarded = discarded
+    }
+
+    /// Older peers don't send `discarded`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        workoutID = try c.decode(UUID.self, forKey: .workoutID)
+        exerciseID = try c.decode(String.self, forKey: .exerciseID)
+        position = try c.decode(Int.self, forKey: .position)
+        loadKg = try c.decode(Double.self, forKey: .loadKg)
+        reps = try c.decode(Int.self, forKey: .reps)
+        rir = try c.decodeIfPresent(Double.self, forKey: .rir)
+        at = try c.decode(Date.self, forKey: .at)
+        discarded = try c.decodeIfPresent(Bool.self, forKey: .discarded) ?? false
     }
 }
 

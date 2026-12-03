@@ -38,7 +38,10 @@ struct EditTargetsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     HStack(spacing: 6) {
                         Chip(title: "Grams", isOn: !asPercent) { asPercent = false }
-                        Chip(title: "Percent", isOn: asPercent) { asPercent = true }
+                        Chip(title: "Percent", isOn: asPercent) {
+                            if !asPercent { fillPercents() }
+                            asPercent = true
+                        }
                     }
                     entry("Calories", unit: "kcal", text: $kcal, field: .kcal)
                     if asPercent { percentFields } else { gramFields }
@@ -101,12 +104,20 @@ struct EditTargetsView: View {
     private var gramFields: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                entry("Protein", unit: "g", text: $protein, field: .protein)
-                entry("Fat", unit: "g", text: $fat, field: .fat)
+                entry("Protein", unit: "g", text: $protein, field: .protein, grams: percentOfKcal(Int(protein), perGram: 4))
+                entry("Fat", unit: "g", text: $fat, field: .fat, grams: percentOfKcal(Int(fat), perGram: 9))
             }
-            entry("Carbs", unit: "g", text: $carbs, field: .carbs, prompt: carbsLeft.map { "\($0) left" } ?? "auto")
+            entry(
+                "Carbs", unit: "g", text: $carbs, field: .carbs, prompt: carbsLeft.map { "\($0) left" } ?? "auto",
+                grams: percentOfKcal(Int(carbs) ?? carbsLeft, perGram: 4))
             gramCheck
         }
+    }
+
+    /// "28% of calories" under a gram field, so grams and percents can be read side by side.
+    private func percentOfKcal(_ grams: Int?, perGram: Int) -> String? {
+        guard let grams, let kcal = Int(kcal), kcal > 0 else { return nil }
+        return "\(Int((Double(grams * perGram) / Double(kcal) * 100).rounded()))% of Calories"
     }
 
     /// The calories carbs would take if left blank, in grams.
@@ -223,9 +234,19 @@ struct EditTargetsView: View {
             fat = current.fatG.map { "\($0)" } ?? ""
             // Carbs stay blank (what's left) unless the person typed them before.
             carbs = raw?.carbsG.map { "\($0)" } ?? ""
+            fillPercents()
         }
         water = Self.litres(current.waterMl)
         microDraft = raw?.microGoals ?? [:]
+    }
+
+    /// The percent fields start at the split the gram fields make now, so switching to Percent needs no guessing.
+    private func fillPercents() {
+        guard let split = Targets.split(kcal: Int(kcal) ?? 0, proteinG: Int(protein), carbsG: Int(carbs), fatG: Int(fat))
+        else { return }
+        proteinPct = "\(split.protein)"
+        carbsPct = "\(split.carbs)"
+        fatPct = "\(split.fat)"
     }
 
     private func save() {

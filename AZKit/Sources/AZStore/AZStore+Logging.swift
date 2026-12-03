@@ -66,7 +66,10 @@ extension AZStore {
 
     // MARK: Food
 
+    /// The name is saved in Title Case (photo estimates, barcodes, described and typed foods all come through here).
     public func logMeal(_ meal: Meal) throws {
+        var meal = meal
+        meal.name = FoodName.title(meal.name)
         try save(meal)
     }
 
@@ -79,6 +82,22 @@ extension AZStore {
         }
     }
 
+    /// Brings a removed meal back into the totals (undo of `removeMeal`).
+    public func restoreMeal(_ id: UUID) throws {
+        try writer.write { db in
+            guard var meal = try Meal.fetchOne(db, key: id.uuidString.lowercased()) else { return }
+            meal.removed = false
+            try meal.update(db)
+        }
+    }
+
+    /// Saves changes to a logged meal (amount, name, meal, time). The name stays in Title Case.
+    public func updateMeal(_ meal: Meal) throws {
+        var meal = meal
+        meal.name = FoodName.title(meal.name)
+        try save(meal)
+    }
+
     /// Marks a day's food log as everything eaten (true), not everything (false), or unsaid (nil). Only days marked
     /// true count in the weekly calorie review.
     public func setDayComplete(_ day: String, _ complete: Bool?) throws {
@@ -87,25 +106,43 @@ extension AZStore {
 
     /// Water drunk on a day, in ml.
     public func water(on day: String) throws -> Double {
-        try writer.read { db in
-            try WaterLog.filter(Column("day") == day && Column("removed") == false).fetchAll(db).reduce(0) { $0 + $1.ml }
-        }
+        try writer.read { db in max(0, try waterSum(on: day, db: db)) }
+    }
+
+    private func waterSum(on day: String, db: Database) throws -> Double {
+        let entries = WaterLog.filter(Column("day") == day && Column("removed") == false)
+        return try Double.fetchOne(db, entries.select(sum(Column("ml")))) ?? 0
     }
 
     public func logWater(ml: Double = WaterLog.glassMl, day: String, at: Date = .now) throws {
         guard ml > 0 else { return }
-        try save(WaterLog(day: day, at: at, ml: ml))
+        try editWater(.adjust(ml), on: day, at: at)
     }
 
-    /// Takes back the day's latest water. The row stays, marked removed.
+    /// Reads the latest total and appends only the difference, together in one transaction.
+    public func editWater(_ edit: WaterEdit, on day: String, at: Date = .now) throws {
+        try writer.write { db in
+            let sum = try waterSum(on: day, db: db)
+            let difference = edit.total(from: max(0, sum)) - sum
+            guard difference.isFinite, difference != 0 else { return }
+            try WaterLog(day: day, at: at, ml: difference).insert(db)
+        }
+    }
+
+    /// Takes back the latest addition. A subtraction already logged may have used part of it.
     public func removeLastWater(on day: String) throws {
         try writer.write { db in
-            guard
-                var last = try WaterLog.filter(Column("day") == day && Column("removed") == false).order(Column("at").desc)
+            let total = try waterSum(on: day, db: db)
+            guard total > 0,
+                var last = try WaterLog.filter(Column("day") == day && Column("removed") == false && Column("ml") > 0)
+                    .order(Column("at").desc, Column.rowID.desc)
                     .fetchOne(db)
             else { return }
             last.removed = true
             try last.update(db)
+            if last.ml > total {
+                try WaterLog(day: day, at: last.at, ml: last.ml - total).insert(db)
+            }
         }
     }
 
@@ -120,6 +157,8 @@ extension AZStore {
 
     /// Saves a food the person made, so search and its barcode find it again.
     public func saveCustomFood(_ food: CustomFood) throws {
+        var food = food
+        food.name = FoodName.title(food.name)
         try save(food)
     }
 
@@ -248,7 +287,7 @@ extension AZStore {
             let workouts = try Workout.filter(Column("day") >= since && Column("day") <= today && Column("skipped") == false)
                 .fetchAll(db)
             let ids = workouts.map { $0.id.uuidString.lowercased() }
-            return (workouts, try LoggedSet.filter(ids.contains(Column("workout_id"))).fetchAll(db))
+            return (workouts, try LoggedSet.filter(ids.contains(Column("workout_id")) && Column("discarded") == false).fetchAll(db))
         }
         let dayOf = Dictionary(workouts.map { ($0.id, $0.day) }, uniquingKeysWith: { first, _ in first })
         func e1rm(_ set: LoggedSet) -> Double {

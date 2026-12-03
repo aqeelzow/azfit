@@ -72,7 +72,8 @@ final class LiveWorkout {
         attach()
     }
 
-    func progress(lines: [SessionPreview.Line], logged: [LoggedSet], current: Int? = nil) {
+    func progress(lines: [SessionPreview.Line], logged allLogged: [LoggedSet], current: Int? = nil) {
+        let logged = allLogged.filter { !$0.discarded }
         var remaining = Dictionary(grouping: logged, by: \.exerciseID).mapValues(\.count)
         let counts = lines.map { line in
             let done = min(remaining[line.exerciseID, default: 0], line.sets)

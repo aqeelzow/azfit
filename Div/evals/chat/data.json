@@ -304,6 +304,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000001",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -312,6 +313,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000002",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -320,6 +322,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000003",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -328,6 +331,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000004",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -342,6 +346,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000005",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -350,6 +355,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000006",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -358,6 +364,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000007",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -366,6 +373,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000008",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -380,6 +388,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000009",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -388,6 +397,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000010",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -396,6 +406,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000011",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -404,6 +415,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000012",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -418,6 +430,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000013",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -426,6 +439,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000014",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -434,6 +448,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000015",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -442,6 +457,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000016",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -456,6 +472,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000017",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -464,6 +481,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000018",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -472,6 +490,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000019",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -480,6 +499,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000020",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -494,6 +514,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000021",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -502,6 +523,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000022",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -510,6 +532,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000023",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -518,6 +541,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000024",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -532,6 +556,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000025",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -540,6 +565,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000026",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -548,6 +574,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000027",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -556,6 +583,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000028",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -570,6 +598,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000029",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -578,6 +607,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000030",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -586,6 +616,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000031",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -594,6 +625,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000032",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -608,6 +640,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000033",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -616,6 +649,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000034",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -624,6 +658,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000035",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -632,6 +667,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000036",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -646,6 +682,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000037",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -654,6 +691,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000038",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -662,6 +700,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000039",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -670,6 +709,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000040",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -684,6 +724,7 @@
       "complete": false,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000041",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -692,6 +733,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000042",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -700,6 +742,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000043",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -714,6 +757,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000044",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -722,6 +766,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000045",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -730,6 +775,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000046",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -738,6 +784,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000047",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -752,6 +799,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000048",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -760,6 +808,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000049",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -768,6 +817,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000050",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -776,6 +826,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000051",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,
@@ -790,6 +841,7 @@
       "complete": true,
       "meals": [
         {
+          "id": "00000000-0000-4000-8000-000000000052",
           "time": "08:10",
           "name": "Greek yogurt, berries, granola",
           "kcal": 420,
@@ -798,6 +850,7 @@
           "fat_g": 11
         },
         {
+          "id": "00000000-0000-4000-8000-000000000053",
           "time": "12:40",
           "name": "Chicken shawarma plate",
           "kcal": 780,
@@ -806,6 +859,7 @@
           "fat_g": 28
         },
         {
+          "id": "00000000-0000-4000-8000-000000000054",
           "time": "16:00",
           "name": "Protein shake, banana",
           "kcal": 280,
@@ -814,6 +868,7 @@
           "fat_g": 3
         },
         {
+          "id": "00000000-0000-4000-8000-000000000055",
           "time": "19:30",
           "name": "Salmon, rice, broccoli",
           "kcal": 720,

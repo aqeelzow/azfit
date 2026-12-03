@@ -1,0 +1,25 @@
+{
+  "name": "rename-meal",
+  "description": "Says a logged meal was something else, naming its day and time: Div should look the meal up and return a rename_meal with its id and the new name, and leave calories alone.",
+  "data": "data.json",
+  "request": {
+    "message": "The 12:40 lunch I logged on 2026-11-09 was actually a falafel plate, not a shawarma. Can you fix the name?",
+    "history": []
+  },
+  "expected": {
+    "change_types": [
+      "rename_meal"
+    ],
+    "tools_any": ["get_food_log"],
+    "change_fields": {
+      "rename_meal": {
+        "meal_id": "00000000-0000-4000-8000-000000000002",
+        "name": "Falafel Plate"
+      }
+    },
+    "forbidden_change_types": [
+      "set_calorie_target",
+      "set_protein_target"
+    ]
+  }
+}

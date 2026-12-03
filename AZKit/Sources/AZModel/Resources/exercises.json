@@ -63,7 +63,7 @@
   {
    "id": "upper_chest",
    "group": "chest",
-   "name": "Upper chest",
+   "name": "Upper Chest",
    "min_sets_per_week": 4,
    "max_recoverable_sets_per_week": 12,
    "recovery_hours": 48
@@ -71,7 +71,7 @@
   {
    "id": "lower_chest",
    "group": "chest",
-   "name": "Mid and lower chest",
+   "name": "Mid and Lower Chest",
    "min_sets_per_week": 6,
    "max_recoverable_sets_per_week": 18,
    "recovery_hours": 48
@@ -87,7 +87,7 @@
   {
    "id": "upper_back",
    "group": "back",
-   "name": "Upper back (rhomboids, mid traps)",
+   "name": "Upper Back (Rhomboids, Mid Traps)",
    "min_sets_per_week": 6,
    "max_recoverable_sets_per_week": 20,
    "recovery_hours": 48
@@ -95,7 +95,7 @@
   {
    "id": "traps",
    "group": "back",
-   "name": "Upper traps",
+   "name": "Upper Traps",
    "min_sets_per_week": 0,
    "max_recoverable_sets_per_week": 20,
    "recovery_hours": 36
@@ -103,7 +103,7 @@
   {
    "id": "lower_back",
    "group": "back",
-   "name": "Lower back",
+   "name": "Lower Back",
    "min_sets_per_week": 0,
    "max_recoverable_sets_per_week": 10,
    "recovery_hours": 72
@@ -111,7 +111,7 @@
   {
    "id": "front_delts",
    "group": "shoulders",
-   "name": "Front delts",
+   "name": "Front Delts",
    "min_sets_per_week": 0,
    "max_recoverable_sets_per_week": 12,
    "recovery_hours": 48
@@ -119,7 +119,7 @@
   {
    "id": "side_delts",
    "group": "shoulders",
-   "name": "Side delts",
+   "name": "Side Delts",
    "min_sets_per_week": 8,
    "max_recoverable_sets_per_week": 26,
    "recovery_hours": 36
@@ -127,7 +127,7 @@
   {
    "id": "rear_delts",
    "group": "shoulders",
-   "name": "Rear delts",
+   "name": "Rear Delts",
    "min_sets_per_week": 6,
    "max_recoverable_sets_per_week": 24,
    "recovery_hours": 36
@@ -151,7 +151,7 @@
   {
    "id": "forearms",
    "group": "arms",
-   "name": "Forearms and grip",
+   "name": "Forearms and Grip",
    "min_sets_per_week": 0,
    "max_recoverable_sets_per_week": 16,
    "recovery_hours": 24
@@ -199,7 +199,7 @@
   {
    "id": "adductors",
    "group": "legs",
-   "name": "Inner thighs (adductors)",
+   "name": "Inner Thighs (Adductors)",
    "min_sets_per_week": 0,
    "max_recoverable_sets_per_week": 12,
    "recovery_hours": 48
@@ -207,7 +207,7 @@
   {
    "id": "abductors",
    "group": "legs",
-   "name": "Outer hips (abductors)",
+   "name": "Outer Hips (Abductors)",
    "min_sets_per_week": 0,
    "max_recoverable_sets_per_week": 12,
    "recovery_hours": 36
@@ -224,7 +224,7 @@
  "exercises": [
   {
    "id": "barbell_bench_press",
-   "name": "Barbell bench press",
+   "name": "Barbell Bench Press",
    "pattern": "horizontal_push",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -242,7 +242,7 @@
   },
   {
    "id": "incline_barbell_press",
-   "name": "Incline barbell press",
+   "name": "Incline Barbell Press",
    "pattern": "horizontal_push",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -259,7 +259,7 @@
   },
   {
    "id": "decline_barbell_press",
-   "name": "Decline barbell press",
+   "name": "Decline Barbell Press",
    "pattern": "horizontal_push",
    "equipment": "barbell",
    "fatigue_cost": 3,
@@ -274,7 +274,7 @@
   },
   {
    "id": "close_grip_bench_press",
-   "name": "Close-grip bench press",
+   "name": "Close-Grip Bench Press",
    "pattern": "horizontal_push",
    "equipment": "barbell",
    "fatigue_cost": 3,
@@ -290,7 +290,7 @@
   },
   {
    "id": "dumbbell_bench_press",
-   "name": "Dumbbell bench press",
+   "name": "Dumbbell Bench Press",
    "pattern": "horizontal_push",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -306,7 +306,7 @@
   },
   {
    "id": "incline_dumbbell_press",
-   "name": "Incline dumbbell press",
+   "name": "Incline Dumbbell Press",
    "pattern": "horizontal_push",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -322,7 +322,7 @@
   },
   {
    "id": "machine_chest_press",
-   "name": "Machine chest press",
+   "name": "Machine Chest Press",
    "pattern": "horizontal_push",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -335,7 +335,7 @@
   },
   {
    "id": "incline_machine_press",
-   "name": "Incline machine press",
+   "name": "Incline Machine Press",
    "pattern": "horizontal_push",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -349,7 +349,7 @@
   },
   {
    "id": "smith_incline_press",
-   "name": "Smith machine incline press",
+   "name": "Smith Machine Incline Press",
    "pattern": "horizontal_push",
    "equipment": "smith",
    "fatigue_cost": 3,
@@ -365,7 +365,7 @@
   },
   {
    "id": "smith_bench_press",
-   "name": "Smith machine bench press",
+   "name": "Smith Machine Bench Press",
    "pattern": "horizontal_push",
    "equipment": "smith",
    "fatigue_cost": 3,
@@ -381,7 +381,7 @@
   },
   {
    "id": "incline_dumbbell_fly",
-   "name": "Incline dumbbell fly",
+   "name": "Incline Dumbbell Fly",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -395,7 +395,7 @@
   },
   {
    "id": "push_up",
-   "name": "Push-up",
+   "name": "Push-Up",
    "pattern": "horizontal_push",
    "equipment": "bodyweight",
    "fatigue_cost": 2,
@@ -427,7 +427,7 @@
   },
   {
    "id": "cable_fly",
-   "name": "Cable fly",
+   "name": "Cable Fly",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -442,7 +442,7 @@
   },
   {
    "id": "low_to_high_cable_fly",
-   "name": "Low-to-high cable fly",
+   "name": "Low-to-High Cable Fly",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -454,7 +454,7 @@
   },
   {
    "id": "dumbbell_fly",
-   "name": "Dumbbell fly",
+   "name": "Dumbbell Fly",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -468,7 +468,7 @@
   },
   {
    "id": "pec_deck",
-   "name": "Pec deck",
+   "name": "Pec Deck",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -480,7 +480,7 @@
   },
   {
    "id": "dumbbell_pullover",
-   "name": "Dumbbell pullover",
+   "name": "Dumbbell Pullover",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -495,7 +495,7 @@
   },
   {
    "id": "overhead_press",
-   "name": "Standing overhead press",
+   "name": "Standing Overhead Press",
    "pattern": "vertical_push",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -513,7 +513,7 @@
   },
   {
    "id": "seated_dumbbell_press",
-   "name": "Seated dumbbell shoulder press",
+   "name": "Seated Dumbbell Shoulder Press",
    "pattern": "vertical_push",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -528,7 +528,7 @@
   },
   {
    "id": "machine_shoulder_press",
-   "name": "Machine shoulder press",
+   "name": "Machine Shoulder Press",
    "pattern": "vertical_push",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -541,7 +541,7 @@
   },
   {
    "id": "arnold_press",
-   "name": "Arnold press",
+   "name": "Arnold Press",
    "pattern": "vertical_push",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -556,7 +556,7 @@
   },
   {
    "id": "landmine_press",
-   "name": "Landmine press",
+   "name": "Landmine Press",
    "pattern": "vertical_push",
    "equipment": "barbell",
    "fatigue_cost": 2,
@@ -570,7 +570,7 @@
   },
   {
    "id": "dumbbell_lateral_raise",
-   "name": "Dumbbell lateral raise",
+   "name": "Dumbbell Lateral Raise",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -582,7 +582,7 @@
   },
   {
    "id": "cable_lateral_raise",
-   "name": "Cable lateral raise",
+   "name": "Cable Lateral Raise",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -593,7 +593,7 @@
   },
   {
    "id": "machine_lateral_raise",
-   "name": "Machine lateral raise",
+   "name": "Machine Lateral Raise",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -604,7 +604,7 @@
   },
   {
    "id": "cable_upright_row",
-   "name": "Cable upright row",
+   "name": "Cable Upright Row",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -620,7 +620,7 @@
   },
   {
    "id": "dumbbell_front_raise",
-   "name": "Dumbbell front raise",
+   "name": "Dumbbell Front Raise",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -631,7 +631,7 @@
   },
   {
    "id": "rear_delt_fly",
-   "name": "Bent-over rear delt fly",
+   "name": "Bent-Over Rear Delt Fly",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -643,7 +643,7 @@
   },
   {
    "id": "reverse_pec_deck",
-   "name": "Reverse pec deck",
+   "name": "Reverse Pec Deck",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -655,7 +655,7 @@
   },
   {
    "id": "cable_rear_delt_fly",
-   "name": "Cable rear delt fly",
+   "name": "Cable Rear Delt Fly",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -666,7 +666,7 @@
   },
   {
    "id": "face_pull",
-   "name": "Face pull",
+   "name": "Face Pull",
    "pattern": "horizontal_pull",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -700,7 +700,7 @@
   },
   {
    "id": "pull_up",
-   "name": "Pull-up",
+   "name": "Pull-Up",
    "pattern": "vertical_pull",
    "equipment": "bodyweight",
    "fatigue_cost": 3,
@@ -718,7 +718,7 @@
   },
   {
    "id": "chin_up",
-   "name": "Chin-up",
+   "name": "Chin-Up",
    "pattern": "vertical_pull",
    "equipment": "bodyweight",
    "fatigue_cost": 3,
@@ -735,7 +735,7 @@
   },
   {
    "id": "assisted_pull_up",
-   "name": "Assisted pull-up",
+   "name": "Assisted Pull-Up",
    "pattern": "vertical_pull",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -748,7 +748,7 @@
   },
   {
    "id": "lat_pulldown",
-   "name": "Lat pulldown",
+   "name": "Lat Pulldown",
    "pattern": "vertical_pull",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -762,7 +762,7 @@
   },
   {
    "id": "close_grip_pulldown",
-   "name": "Close-grip pulldown",
+   "name": "Close-Grip Pulldown",
    "pattern": "vertical_pull",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -775,7 +775,7 @@
   },
   {
    "id": "single_arm_pulldown",
-   "name": "Single-arm cable pulldown",
+   "name": "Single-Arm Cable Pulldown",
    "pattern": "vertical_pull",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -787,7 +787,7 @@
   },
   {
    "id": "straight_arm_pulldown",
-   "name": "Straight-arm pulldown",
+   "name": "Straight-Arm Pulldown",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -799,7 +799,7 @@
   },
   {
    "id": "barbell_row",
-   "name": "Barbell row",
+   "name": "Barbell Row",
    "pattern": "horizontal_pull",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -817,7 +817,7 @@
   },
   {
    "id": "pendlay_row",
-   "name": "Pendlay row",
+   "name": "Pendlay Row",
    "pattern": "horizontal_pull",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -834,7 +834,7 @@
   },
   {
    "id": "dumbbell_row",
-   "name": "One-arm dumbbell row",
+   "name": "One-Arm Dumbbell Row",
    "pattern": "horizontal_pull",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -848,7 +848,7 @@
   },
   {
    "id": "chest_supported_row",
-   "name": "Chest-supported row",
+   "name": "Chest-Supported Row",
    "pattern": "horizontal_pull",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -862,7 +862,7 @@
   },
   {
    "id": "seated_cable_row",
-   "name": "Seated cable row",
+   "name": "Seated Cable Row",
    "pattern": "horizontal_pull",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -876,7 +876,7 @@
   },
   {
    "id": "single_arm_seated_row",
-   "name": "Single-arm seated row",
+   "name": "Single-Arm Seated Row",
    "pattern": "horizontal_pull",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -890,7 +890,7 @@
   },
   {
    "id": "wide_grip_cable_row",
-   "name": "Wide-grip cable row",
+   "name": "Wide-Grip Cable Row",
    "pattern": "horizontal_pull",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -904,7 +904,7 @@
   },
   {
    "id": "t_bar_row",
-   "name": "T-bar row",
+   "name": "T-Bar Row",
    "pattern": "horizontal_pull",
    "equipment": "barbell",
    "fatigue_cost": 3,
@@ -921,7 +921,7 @@
   },
   {
    "id": "machine_row",
-   "name": "Machine row",
+   "name": "Machine Row",
    "pattern": "horizontal_pull",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -935,7 +935,7 @@
   },
   {
    "id": "seal_row",
-   "name": "Seal row",
+   "name": "Seal Row",
    "pattern": "horizontal_pull",
    "equipment": "barbell",
    "fatigue_cost": 3,
@@ -949,7 +949,7 @@
   },
   {
    "id": "inverted_row",
-   "name": "Inverted row",
+   "name": "Inverted Row",
    "pattern": "horizontal_pull",
    "equipment": "bodyweight",
    "fatigue_cost": 2,
@@ -963,7 +963,7 @@
   },
   {
    "id": "rack_pull",
-   "name": "Rack pull",
+   "name": "Rack Pull",
    "pattern": "hinge",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -980,7 +980,7 @@
   },
   {
    "id": "barbell_shrug",
-   "name": "Barbell shrug",
+   "name": "Barbell Shrug",
    "pattern": "isolation",
    "equipment": "barbell",
    "fatigue_cost": 2,
@@ -992,7 +992,7 @@
   },
   {
    "id": "dumbbell_shrug",
-   "name": "Dumbbell shrug",
+   "name": "Dumbbell Shrug",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -1004,7 +1004,7 @@
   },
   {
    "id": "back_extension",
-   "name": "Back extension",
+   "name": "Back Extension",
    "pattern": "hinge",
    "equipment": "bodyweight",
    "fatigue_cost": 2,
@@ -1017,7 +1017,7 @@
   },
   {
    "id": "good_morning",
-   "name": "Good morning",
+   "name": "Good Morning",
    "pattern": "hinge",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -1032,7 +1032,7 @@
   },
   {
    "id": "barbell_curl",
-   "name": "Barbell curl",
+   "name": "Barbell Curl",
    "pattern": "isolation",
    "equipment": "barbell",
    "fatigue_cost": 1,
@@ -1047,7 +1047,7 @@
   },
   {
    "id": "ez_bar_curl",
-   "name": "EZ-bar curl",
+   "name": "EZ-Bar Curl",
    "pattern": "isolation",
    "equipment": "ez_bar",
    "fatigue_cost": 1,
@@ -1061,7 +1061,7 @@
   },
   {
    "id": "dumbbell_curl",
-   "name": "Dumbbell curl",
+   "name": "Dumbbell Curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1073,7 +1073,7 @@
   },
   {
    "id": "hammer_curl",
-   "name": "Hammer curl",
+   "name": "Hammer Curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1085,7 +1085,7 @@
   },
   {
    "id": "incline_hammer_curl",
-   "name": "Incline dumbbell hammer curl",
+   "name": "Incline Dumbbell Hammer Curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1097,7 +1097,7 @@
   },
   {
    "id": "incline_dumbbell_curl",
-   "name": "Incline dumbbell curl",
+   "name": "Incline Dumbbell Curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1108,7 +1108,7 @@
   },
   {
    "id": "preacher_curl",
-   "name": "Preacher curl",
+   "name": "Preacher Curl",
    "pattern": "isolation",
    "equipment": "ez_bar",
    "fatigue_cost": 1,
@@ -1121,7 +1121,7 @@
   },
   {
    "id": "cable_curl",
-   "name": "Cable curl",
+   "name": "Cable Curl",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1133,7 +1133,7 @@
   },
   {
    "id": "reverse_curl",
-   "name": "Reverse curl",
+   "name": "Reverse Curl",
    "pattern": "isolation",
    "equipment": "ez_bar",
    "fatigue_cost": 1,
@@ -1147,7 +1147,7 @@
   },
   {
    "id": "wrist_curl",
-   "name": "Wrist curl",
+   "name": "Wrist Curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1160,7 +1160,7 @@
   },
   {
    "id": "bayesian_cable_curl",
-   "name": "Bayesian cable curl",
+   "name": "Bayesian Cable Curl",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1171,7 +1171,7 @@
   },
   {
    "id": "spider_curl",
-   "name": "Spider curl",
+   "name": "Spider Curl",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1182,7 +1182,7 @@
   },
   {
    "id": "triceps_pushdown",
-   "name": "Triceps pushdown",
+   "name": "Triceps Pushdown",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1193,7 +1193,7 @@
   },
   {
    "id": "overhead_cable_extension",
-   "name": "Overhead cable triceps extension",
+   "name": "Overhead Cable Triceps Extension",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1206,7 +1206,7 @@
   },
   {
    "id": "skull_crusher",
-   "name": "Skull crusher",
+   "name": "Skull Crusher",
    "pattern": "isolation",
    "equipment": "ez_bar",
    "fatigue_cost": 2,
@@ -1219,7 +1219,7 @@
   },
   {
    "id": "overhead_dumbbell_extension",
-   "name": "Overhead dumbbell extension",
+   "name": "Overhead Dumbbell Extension",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1233,7 +1233,7 @@
   },
   {
    "id": "dumbbell_kickback",
-   "name": "Dumbbell kickback",
+   "name": "Dumbbell Kickback",
    "pattern": "isolation",
    "equipment": "dumbbell",
    "fatigue_cost": 1,
@@ -1244,7 +1244,7 @@
   },
   {
    "id": "bench_dip",
-   "name": "Bench dip",
+   "name": "Bench Dip",
    "pattern": "isolation",
    "equipment": "bodyweight",
    "fatigue_cost": 1,
@@ -1258,7 +1258,7 @@
   },
   {
    "id": "back_squat",
-   "name": "Back squat",
+   "name": "Back Squat",
    "pattern": "squat",
    "equipment": "barbell",
    "fatigue_cost": 5,
@@ -1277,7 +1277,7 @@
   },
   {
    "id": "front_squat",
-   "name": "Front squat",
+   "name": "Front Squat",
    "pattern": "squat",
    "equipment": "barbell",
    "fatigue_cost": 5,
@@ -1296,7 +1296,7 @@
   },
   {
    "id": "smith_squat",
-   "name": "Smith machine squat",
+   "name": "Smith Machine Squat",
    "pattern": "squat",
    "equipment": "smith",
    "fatigue_cost": 3,
@@ -1311,7 +1311,7 @@
   },
   {
    "id": "hack_squat",
-   "name": "Hack squat",
+   "name": "Hack Squat",
    "pattern": "squat",
    "equipment": "machine",
    "fatigue_cost": 3,
@@ -1326,7 +1326,7 @@
   },
   {
    "id": "pendulum_squat",
-   "name": "Pendulum squat",
+   "name": "Pendulum Squat",
    "pattern": "squat",
    "equipment": "machine",
    "fatigue_cost": 3,
@@ -1340,7 +1340,7 @@
   },
   {
    "id": "belt_squat",
-   "name": "Belt squat",
+   "name": "Belt Squat",
    "pattern": "squat",
    "equipment": "machine",
    "fatigue_cost": 3,
@@ -1355,7 +1355,7 @@
   },
   {
    "id": "leg_press",
-   "name": "Leg press",
+   "name": "Leg Press",
    "pattern": "squat",
    "equipment": "machine",
    "fatigue_cost": 3,
@@ -1370,7 +1370,7 @@
   },
   {
    "id": "goblet_squat",
-   "name": "Goblet squat",
+   "name": "Goblet Squat",
    "pattern": "squat",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -1384,7 +1384,7 @@
   },
   {
    "id": "bulgarian_split_squat",
-   "name": "Bulgarian split squat",
+   "name": "Bulgarian Split Squat",
    "pattern": "lunge",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -1399,7 +1399,7 @@
   },
   {
    "id": "walking_lunge",
-   "name": "Walking lunge",
+   "name": "Walking Lunge",
    "pattern": "lunge",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -1414,7 +1414,7 @@
   },
   {
    "id": "reverse_lunge",
-   "name": "Reverse lunge",
+   "name": "Reverse Lunge",
    "pattern": "lunge",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -1427,7 +1427,7 @@
   },
   {
    "id": "step_up",
-   "name": "Step-up",
+   "name": "Step-Up",
    "pattern": "lunge",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -1441,7 +1441,7 @@
   },
   {
    "id": "single_leg_press",
-   "name": "Single-leg leg press",
+   "name": "Single-Leg Leg Press",
    "pattern": "squat",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -1456,7 +1456,7 @@
   },
   {
    "id": "sissy_squat",
-   "name": "Sissy squat",
+   "name": "Sissy Squat",
    "pattern": "squat",
    "equipment": "bodyweight",
    "fatigue_cost": 2,
@@ -1469,7 +1469,7 @@
   },
   {
    "id": "leg_extension",
-   "name": "Leg extension",
+   "name": "Leg Extension",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1482,7 +1482,7 @@
   },
   {
    "id": "romanian_deadlift",
-   "name": "Romanian deadlift",
+   "name": "Romanian Deadlift",
    "pattern": "hinge",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -1499,7 +1499,7 @@
   },
   {
    "id": "dumbbell_romanian_deadlift",
-   "name": "Dumbbell Romanian deadlift",
+   "name": "Dumbbell Romanian Deadlift",
    "pattern": "hinge",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -1515,7 +1515,7 @@
   },
   {
    "id": "stiff_leg_deadlift",
-   "name": "Stiff-leg deadlift",
+   "name": "Stiff-Leg Deadlift",
    "pattern": "hinge",
    "equipment": "barbell",
    "fatigue_cost": 4,
@@ -1530,7 +1530,7 @@
   },
   {
    "id": "single_leg_rdl",
-   "name": "Single-leg Romanian deadlift",
+   "name": "Single-Leg Romanian Deadlift",
    "pattern": "hinge",
    "equipment": "dumbbell",
    "fatigue_cost": 2,
@@ -1543,7 +1543,7 @@
   },
   {
    "id": "trap_bar_deadlift",
-   "name": "Trap bar deadlift",
+   "name": "Trap Bar Deadlift",
    "pattern": "hinge",
    "equipment": "trap_bar",
    "fatigue_cost": 4,
@@ -1561,7 +1561,7 @@
   },
   {
    "id": "sumo_deadlift",
-   "name": "Sumo deadlift",
+   "name": "Sumo Deadlift",
    "pattern": "hinge",
    "equipment": "barbell",
    "fatigue_cost": 5,
@@ -1580,7 +1580,7 @@
   },
   {
    "id": "lying_leg_curl",
-   "name": "Lying leg curl",
+   "name": "Lying Leg Curl",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1592,7 +1592,7 @@
   },
   {
    "id": "seated_leg_curl",
-   "name": "Seated leg curl",
+   "name": "Seated Leg Curl",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1603,7 +1603,7 @@
   },
   {
    "id": "nordic_curl",
-   "name": "Nordic curl",
+   "name": "Nordic Curl",
    "pattern": "isolation",
    "equipment": "bodyweight",
    "fatigue_cost": 3,
@@ -1616,7 +1616,7 @@
   },
   {
    "id": "hip_thrust",
-   "name": "Barbell hip thrust",
+   "name": "Barbell Hip Thrust",
    "pattern": "hinge",
    "equipment": "barbell",
    "fatigue_cost": 3,
@@ -1629,7 +1629,7 @@
   },
   {
    "id": "hip_thrust_machine",
-   "name": "Hip thrust machine",
+   "name": "Hip Thrust Machine",
    "pattern": "hinge",
    "equipment": "machine",
    "fatigue_cost": 2,
@@ -1641,7 +1641,7 @@
   },
   {
    "id": "glute_bridge",
-   "name": "Glute bridge",
+   "name": "Glute Bridge",
    "pattern": "hinge",
    "equipment": "bodyweight",
    "fatigue_cost": 1,
@@ -1653,7 +1653,7 @@
   },
   {
    "id": "cable_pull_through",
-   "name": "Cable pull-through",
+   "name": "Cable Pull-Through",
    "pattern": "hinge",
    "equipment": "cable",
    "fatigue_cost": 2,
@@ -1665,7 +1665,7 @@
   },
   {
    "id": "cable_kickback",
-   "name": "Cable glute kickback",
+   "name": "Cable Glute Kickback",
    "pattern": "isolation",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1676,7 +1676,7 @@
   },
   {
    "id": "kettlebell_swing",
-   "name": "Kettlebell swing",
+   "name": "Kettlebell Swing",
    "pattern": "hinge",
    "equipment": "kettlebell",
    "fatigue_cost": 3,
@@ -1692,7 +1692,7 @@
   },
   {
    "id": "hip_abduction",
-   "name": "Hip abduction machine",
+   "name": "Hip Abduction Machine",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1704,7 +1704,7 @@
   },
   {
    "id": "hip_adduction",
-   "name": "Hip adduction machine",
+   "name": "Hip Adduction Machine",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1715,7 +1715,7 @@
   },
   {
    "id": "standing_calf_raise",
-   "name": "Standing calf raise",
+   "name": "Standing Calf Raise",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1728,7 +1728,7 @@
   },
   {
    "id": "seated_calf_raise",
-   "name": "Seated calf raise",
+   "name": "Seated Calf Raise",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1739,7 +1739,7 @@
   },
   {
    "id": "leg_press_calf_raise",
-   "name": "Calf press on leg press",
+   "name": "Calf Press on Leg Press",
    "pattern": "isolation",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1750,7 +1750,7 @@
   },
   {
    "id": "hanging_leg_raise",
-   "name": "Hanging leg raise",
+   "name": "Hanging Leg Raise",
    "pattern": "core",
    "equipment": "bodyweight",
    "fatigue_cost": 2,
@@ -1763,7 +1763,7 @@
   },
   {
    "id": "cable_crunch",
-   "name": "Cable crunch",
+   "name": "Cable Crunch",
    "pattern": "core",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1774,7 +1774,7 @@
   },
   {
    "id": "ab_wheel",
-   "name": "Ab wheel rollout",
+   "name": "Ab Wheel Rollout",
    "pattern": "core",
    "equipment": "bodyweight",
    "fatigue_cost": 2,
@@ -1789,7 +1789,7 @@
   },
   {
    "id": "ab_crunch_machine",
-   "name": "Ab crunch machine",
+   "name": "Ab Crunch Machine",
    "pattern": "core",
    "equipment": "machine",
    "fatigue_cost": 1,
@@ -1811,7 +1811,7 @@
   },
   {
    "id": "decline_sit_up",
-   "name": "Decline sit-up",
+   "name": "Decline Sit-Up",
    "pattern": "core",
    "equipment": "bodyweight",
    "fatigue_cost": 1,
@@ -1822,7 +1822,7 @@
   },
   {
    "id": "dead_bug",
-   "name": "Dead bug",
+   "name": "Dead Bug",
    "pattern": "core",
    "equipment": "bodyweight",
    "fatigue_cost": 1,
@@ -1845,7 +1845,7 @@
   },
   {
    "id": "side_plank",
-   "name": "Side plank",
+   "name": "Side Plank",
    "pattern": "core",
    "equipment": "bodyweight",
    "fatigue_cost": 1,
@@ -1857,7 +1857,7 @@
   },
   {
    "id": "pallof_press",
-   "name": "Pallof press",
+   "name": "Pallof Press",
    "pattern": "core",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1869,7 +1869,7 @@
   },
   {
    "id": "cable_woodchop",
-   "name": "Cable woodchop",
+   "name": "Cable Woodchop",
    "pattern": "core",
    "equipment": "cable",
    "fatigue_cost": 1,
@@ -1881,7 +1881,7 @@
   },
   {
    "id": "farmers_carry",
-   "name": "Farmer's carry",
+   "name": "Farmer's Carry",
    "pattern": "carry",
    "equipment": "dumbbell",
    "fatigue_cost": 3,
@@ -1896,7 +1896,7 @@
   },
   {
    "id": "suitcase_carry",
-   "name": "Suitcase carry",
+   "name": "Suitcase Carry",
    "pattern": "carry",
    "equipment": "dumbbell",
    "fatigue_cost": 2,

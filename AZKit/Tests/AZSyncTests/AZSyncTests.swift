@@ -234,10 +234,16 @@ import UniformTypeIdentifiers
         let cancelled = Mutex(false)
         let attempts: [@Sendable () async throws -> Int] = [
             {
-                do { try await Task.sleep(for: .seconds(30)) } catch { cancelled.withLock { $0 = true }; throw error }
+                do { try await Task.sleep(for: .seconds(30)) } catch {
+                    cancelled.withLock { $0 = true }
+                    throw error
+                }
                 return 1
             },
-            { try await Task.sleep(for: .milliseconds(20)); return 2 },
+            {
+                try await Task.sleep(for: .milliseconds(20))
+                return 2
+            },
             { throw Boom(n: 3) },
         ]
         let clock = ContinuousClock()
@@ -251,7 +257,10 @@ import UniformTypeIdentifiers
     @Test func aFailureDoesNotEndTheRace() async throws {
         let attempts: [@Sendable () async throws -> Int] = [
             { throw Boom(n: 1) },
-            { try await Task.sleep(for: .milliseconds(50)); return 7 },
+            {
+                try await Task.sleep(for: .milliseconds(50))
+                return 7
+            },
         ]
         #expect(try await Race.firstSuccess(attempts) == 7)
     }
@@ -259,7 +268,10 @@ import UniformTypeIdentifiers
     @Test func throwsTheLastErrorWhenEveryAttemptFails() async {
         let attempts: [@Sendable () async throws -> Int] = [
             { throw Boom(n: 1) },
-            { try await Task.sleep(for: .milliseconds(80)); throw Boom(n: 2) },
+            {
+                try await Task.sleep(for: .milliseconds(80))
+                throw Boom(n: 2)
+            },
         ]
         await #expect(throws: Boom(n: 2)) { try await Race.firstSuccess(attempts) }
     }
@@ -361,8 +373,10 @@ import UniformTypeIdentifiers
         #expect(try DivJSON.decode(Message.self, from: DivJSON.encode(message)) == message)
         #expect(try DivJSON.string(message, pretty: false).contains(#""type":"cancel""#))
         // A bridge from before cancel can't decode it, and `Channel` skips what it can't decode.
-        struct OldKind: Codable { enum Kind: String, Codable { case hello, status, request, response }
-            var type: Kind }
+        struct OldKind: Codable {
+            enum Kind: String, Codable { case hello, status, request, response }
+            var type: Kind
+        }
         #expect(throws: (any Error).self) { try DivJSON.decode(OldKind.self, from: DivJSON.encode(message)) }
     }
 

@@ -59,7 +59,9 @@ public final class BridgeConnection {
     @ObservationIgnored private let retryDelays: [Duration]
     @ObservationIgnored private var monitor: NWPathMonitor?
     /// Waits between reconnect attempts: quick at first, then settling at 10 seconds. Reset by a success.
-    public nonisolated static let defaultRetryDelays: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2), .seconds(5), .seconds(10)]
+    public nonisolated static let defaultRetryDelays: [Duration] = [
+        .milliseconds(500), .seconds(1), .seconds(2), .seconds(5), .seconds(10),
+    ]
     /// How long a dropped question waits for the Mac to come back before giving up. Time the app spends suspended
     /// barely counts, so an answer is still collected after a long break.
     @ObservationIgnored private let patience: Duration

@@ -23,7 +23,7 @@ struct DatabaseFoodView: View {
                 }
                 VStack(alignment: .leading, spacing: 8) {
                     if let brand = hit.brand { SectionLabel(text: brand) }
-                    Text(hit.name).font(.az(30, .heavy)).tracking(-0.7)
+                    Text(FoodName.title(hit.name)).font(.az(30, .heavy)).tracking(-0.7)
                     if let problem {
                         Text(problem).font(.az(15)).foregroundStyle(AZColor.muted).padding(.top, 8)
                         PillButton(title: "Try again", systemImage: "arrow.clockwise", style: .fill) {

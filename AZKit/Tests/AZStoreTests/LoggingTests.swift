@@ -46,10 +46,10 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
     @Test func customFoodsAreFoundByNameAndBarcode() throws {
         let store = try started()
         try store.saveCustomFood(
-            CustomFood(name: "Mom's chicken wrap", servingLabel: "1 wrap", kcal: 450, proteinG: 30, carbsG: 40, fatG: 15, barcode: "123"))
+            CustomFood(name: "Mom's Chicken Wrap", servingLabel: "1 wrap", kcal: 450, proteinG: 30, carbsG: 40, fatG: 15, barcode: "123"))
         #expect(try store.customFoods(matching: "chicken WRAP").count == 1)
         #expect(try store.customFoods(matching: "rice").isEmpty)
-        #expect(try store.customFood(barcode: "123")?.name == "Mom's chicken wrap")
+        #expect(try store.customFood(barcode: "123")?.name == "Mom's Chicken Wrap")
         #expect(try store.customFood(barcode: "999") == nil)
     }
 
@@ -295,7 +295,7 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
         }
         let lifts = try store.liftTrends(today: wednesday)
         let bench = try #require(lifts.first)
-        #expect(bench.name == "Barbell bench press" || bench.exerciseID == "barbell_bench_press")
+        #expect(bench.name == "Barbell Bench Press" || bench.exerciseID == "barbell_bench_press")
         #expect(bench.bestDay == "2026-11-23")
         #expect(bench.best.loadKg == 85)
         #expect(bench.points.count == 2)

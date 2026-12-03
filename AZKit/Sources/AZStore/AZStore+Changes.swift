@@ -27,7 +27,8 @@ extension AZStore {
                     do {
                         // Read again for each change: an earlier one in this list may have added the exercise this one names.
                         let known = try Self.library(library, db)
-                        change.undo = try Self.encodeUndo(try Self.apply(item.item.change, changeID: change.id, today: today, db, known))
+                        let undo = try Self.apply(&change.proposal.change, changeID: change.id, today: today, db, known)
+                        change.undo = try Self.encodeUndo(undo)
                         change.resolvedAt = now
                     } catch ChangeError.notAllowed(let why) {
                         // Couldn't be carried out here (an exercise the library doesn't have): the person decides.
@@ -52,7 +53,8 @@ extension AZStore {
             var change = try Self.change(id, db)
             guard change.status == .proposed else { throw ChangeError.notAllowed("It isn't waiting for you.") }
             let known = try Self.library(library, db)
-            change.undo = try Self.encodeUndo(try Self.apply(change.proposal.change, changeID: id, today: today, db, known))
+            let undo = try Self.apply(&change.proposal.change, changeID: id, today: today, db, known)
+            change.undo = try Self.encodeUndo(undo)
             change.status = .approved
             change.resolvedAt = now
             try change.update(db)
@@ -76,7 +78,14 @@ extension AZStore {
             var change = try Self.change(id, db)
             guard change.canUndo(at: now) else { throw ChangeError.notAllowed("Changes can be undone for 7 days.") }
             if let undo = change.undo {
-                try Self.write(try JSONDecoder().decode([SyncRow].self, from: Data(undo.utf8)), db)
+                let rows = try JSONDecoder().decode([SyncRow].self, from: Data(undo.utf8))
+                if case .renameMeal(let mealID, _, _) = change.proposal.change {
+                    guard let column = rows.first?.columns?.first(where: { $0.name == "name" }), case .text(let oldName) = column.value
+                    else { throw ChangeError.notFound }
+                    try db.execute(sql: "UPDATE meal SET name = ? WHERE id = ?", arguments: [oldName, mealID.lowercased()])
+                } else {
+                    try Self.write(rows, db)
+                }
             }
             change.status = .undone
             change.resolvedAt = now
@@ -127,7 +136,7 @@ extension AZStore {
     }
 
     /// Carries out one change and returns the rows as they were before it, for Undo.
-    static func apply(_ change: PlanChange, changeID: UUID, today: String, _ db: Database, _ library: Library) throws -> [SyncRow] {
+    static func apply(_ change: inout PlanChange, changeID: UUID, today: String, _ db: Database, _ library: Library) throws -> [SyncRow] {
         func exerciseID(_ name: String) -> String { library.exercise(named: name)?.id ?? name.lowercased() }
         func before<R: StoredRecord & Identifiable>(_ records: [R]) throws -> [SyncRow] where R.ID == UUID {
             try records.map { try row(db, table: R.databaseTableName, id: $0.id.uuidString.lowercased()) }
@@ -159,6 +168,31 @@ extension AZStore {
                 try row.update(db)
             }
             return undo
+
+        case .setTargetRIR(let exercise, let rir):
+            guard (0...4).contains(rir) else { throw ChangeError.notAllowed("\(rir) reps left is outside 0 to 4.") }
+            let rows = try PlannedExercise.filter(Column("exercise_id") == exerciseID(exercise)).fetchAll(db)
+            guard !rows.isEmpty else { throw ChangeError.notAllowed("\(exercise) isn't in the plan.") }
+            let undo = try before(rows)
+            for var row in rows {
+                row.targetRIR = Double(rir)
+                try row.update(db)
+            }
+            return undo
+
+        case .renameMeal(let mealID, let name, _):
+            guard let newName = PlanChange.mealName(name) else {
+                throw ChangeError.notAllowed("A meal name is 1 to 60 characters.")
+            }
+            guard let meal = try Meal.fetchOne(db, key: mealID.lowercased()), !meal.removed else {
+                throw ChangeError.notAllowed("That meal isn't in the log.")
+            }
+            guard PlanChange.mealName(meal.name) != newName else { throw ChangeError.notAllowed("The meal already has that name.") }
+            let id = meal.id.uuidString.lowercased()
+            let undo = SyncRow(table: "meal", id: id, columns: [SyncColumn("name", .text(meal.name))])
+            change = .renameMeal(mealID: id, name: newName, from: meal.name)
+            try db.execute(sql: "UPDATE meal SET name = ? WHERE id = ?", arguments: [newName, id])
+            return [undo]
 
         case .addCustomExercise(let name, let muscles, let equipment):
             if library.exercise(named: name) != nil { return [] }  // already there, under this name or a close one

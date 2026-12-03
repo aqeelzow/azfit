@@ -109,6 +109,23 @@ private func lb(_ pounds: Double) -> Double { UnitSystem.canadian.loadKg(pounds)
     func advise(_ s: SetCoach.Situation) throws -> SetCoach.Advice { try #require(SetCoach.advise(s)) }
     func next(_ a: SetCoach.Advice, _ units: UnitSystem = .canadian) -> Double { (units.loadValue(a.nextLoadKg) * 100).rounded() / 100 }
 
+    @Test func theExercisesOwnTargetSetsWhatCountsAsEasy() throws {
+        // 7 reps with 1 left: on target at RIR 1, but one rep over the effort aimed for at RIR 0.
+        var s = try situation([(100, 7, 1)])
+        let atTwo = try advise(s)
+        s.targetRIR = 1
+        let atOne = try advise(s)
+        s.targetRIR = 0
+        let atZero = try advise(s)
+        #expect(atTwo.message != atOne.message || atOne.message != atZero.message || atTwo.call != atZero.call)
+        // Four left on the last rep of the range is easy at any target under 4.
+        var easy = try situation([(100, 8, 3)], units: .british)
+        easy.targetRIR = 3
+        #expect(try advise(easy).call == .keep)
+        easy.targetRIR = 1
+        #expect(try advise(easy).call == .raiseLoad)
+    }
+
     @Test func nothingBeforeTheFirstSet() throws {
         #expect(SetCoach.advise(try situation([])) == nil)
     }

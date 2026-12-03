@@ -70,6 +70,8 @@ func describe(_ change: PlanChange) -> String {
     case .setProteinTarget(let g): "protein -> \(g) g/kg"
     case .setLoad(let exercise, let load): "\(exercise) -> \(load) kg"
     case .setPrescription(let exercise, let sets, let repMin, let repMax): "\(exercise) -> \(sets) x \(repMin)-\(repMax)"
+    case .setTargetRIR(let exercise, let rir): "\(exercise) -> RIR \(rir)"
+    case .renameMeal(let id, let name, _): "meal \(id) -> \(name)"
     case .addCustomExercise(let name, let muscles, let equipment):
         "custom exercise \(name) (\(muscles.joined(separator: ", ")); \(equipment))"
     case .swapExercise(let from, let to, let weeks): "swap \(from) -> \(to)" + (weeks > 0 ? " for \(weeks) weeks" : " for good")

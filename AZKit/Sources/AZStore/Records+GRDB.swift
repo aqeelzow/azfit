@@ -38,7 +38,7 @@ extension DivChange: StoredRecord { public static let databaseTableName = "div_c
 extension Memory: StoredRecord, PlanOrMemory { public static let databaseTableName = "memory" }
 extension WeekReview: StoredRecord { public static let databaseTableName = "week_review" }
 
-/// Swift property names to column names and back. "ID" is one word: `plannedSessionID` is `planned_session_id`.
+/// Swift property names to column names and back. "ID" and "RIR" are one word: `plannedSessionID` is `planned_session_id`.
 enum ColumnName {
     static func snake(_ key: String) -> String {
         let characters = Array(key)
@@ -57,7 +57,8 @@ enum ColumnName {
     static func camel(_ column: String) -> String {
         let parts = column.split(separator: "_").map(String.init)
         guard let first = parts.first else { return column }
-        return first + parts.dropFirst().map { $0 == "id" ? "ID" : $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
+        return first
+            + parts.dropFirst().map { $0 == "id" ? "ID" : $0 == "rir" ? "RIR" : $0.prefix(1).uppercased() + $0.dropFirst() }.joined()
     }
 
     struct Key: CodingKey {

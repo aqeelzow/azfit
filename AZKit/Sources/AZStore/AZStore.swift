@@ -64,7 +64,8 @@ public final class AZStore: Sendable {
                 profile: profile, targets: try NutritionTarget.fetchAll(db), memories: try Memory.fetchAll(db),
                 sessions: try PlannedSession.fetchAll(db), plannedExercises: try PlannedExercise.fetchAll(db),
                 weighIns: try WeighIn.fetchAll(db), measurements: try BodyMeasurement.fetchAll(db), meals: try Meal.fetchAll(db),
-                foodDays: try FoodDay.fetchAll(db), workouts: try Workout.fetchAll(db), sets: try LoggedSet.fetchAll(db),
+                foodDays: try FoodDay.fetchAll(db), workouts: try Workout.fetchAll(db),
+                sets: try LoggedSet.filter(Column("discarded") == false).fetchAll(db),
                 changes: try DivChange.fetchAll(db),
                 customExercises: try CustomExercise.order(Column("created_at")).fetchAll(db))
         }
@@ -102,7 +103,8 @@ public final class AZStore: Sendable {
 
     public func sets(in workout: UUID) throws -> [LoggedSet] {
         try writer.read { db in
-            try LoggedSet.filter(Column("workout_id") == workout.uuidString.lowercased()).order(Column("position")).fetchAll(db)
+            try LoggedSet.filter(Column("workout_id") == workout.uuidString.lowercased() && Column("discarded") == false)
+                .order(Column("position")).fetchAll(db)
         }
     }
 

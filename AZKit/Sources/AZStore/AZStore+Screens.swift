@@ -44,11 +44,20 @@ public struct SessionPreview: Sendable, Equatable {
         public var swappedFrom: String?
         /// Its `Library` ID.
         public var swappedFromID: String?
+        /// Reps to leave in the tank. Nil is the default, 2.
+        public var targetRIR: Double? = nil
+
+        /// The target in use.
+        public var effectiveTargetRIR: Double { targetRIR ?? PlannedExercise.defaultTargetRIR }
 
         /// "6-8", or "8" when the range is one number.
         public var reps: String { repMin == repMax ? "\(repMin)" : "\(repMin)-\(repMax)" }
-        /// "3 × 6-8"
-        public var prescription: String { "\(sets) × \(reps)" }
+        /// "3 × 6-8", with " · RIR 1" when the target isn't the default.
+        public var prescription: String {
+            let base = "\(sets) × \(reps)"
+            guard let rir = targetRIR, rir != PlannedExercise.defaultTargetRIR else { return base }
+            return base + " · RIR \(Int(rir))"
+        }
     }
 
     public var session: PlannedSession
@@ -124,6 +133,17 @@ public struct FoodSummary: Sendable, Equatable {
     }
 }
 
+/// What was eaten in a day.
+public struct DailyIntake: Sendable, Equatable {
+    public var kcal: Double
+    public var proteinG: Double
+
+    public init(kcal: Double, proteinG: Double) {
+        self.kcal = kcal
+        self.proteinG = proteinG
+    }
+}
+
 /// The scale at a glance.
 public struct WeightSummary: Sendable, Equatable {
     public var latestKg: Double?
@@ -152,6 +172,18 @@ public struct WeightSummary: Sendable, Equatable {
         self.days = days
         self.trend = trend
         self.trendDays = trendDays
+    }
+
+    /// The newest scale reading in the window.
+    public var latestReadingKg: Double? { readingsKg.last }
+
+    /// Scale change from the first reading of the latest stretch (no gap restart) to the newest, rounded to 0.1.
+    /// Nil with a single reading.
+    public var scaleChangeKg: Double? {
+        guard readingsKg.count == trendSegments.count, let segment = trendSegments.last else { return nil }
+        let stretch = zip(trendSegments, readingsKg).filter { $0.0 == segment }.map(\.1)
+        guard let first = stretch.first, let last = stretch.last, stretch.count > 1 else { return nil }
+        return ((last - first) * 10).rounded() / 10
     }
 }
 
@@ -221,7 +253,8 @@ extension AZStore {
                     id: row.id, loadKg: row.loadKg, exerciseID: row.exerciseID,
                     name: library.exercise(row.exerciseID)?.name ?? row.exerciseID, sets: row.sets,
                     repMin: row.repMin, repMax: row.repMax,
-                    swappedFrom: row.swappedFromID.map { library.exercise($0)?.name ?? $0 }, swappedFromID: row.swappedFromID)
+                    swappedFrom: row.swappedFromID.map { library.exercise($0)?.name ?? $0 }, swappedFromID: row.swappedFromID,
+                    targetRIR: row.targetRIR)
             }
             return SessionPreview(
                 session: session, day: Day.adding(weekday - 1, to: monday), lines: lines, moved: weekday != session.weekday,
@@ -319,6 +352,19 @@ extension AZStore {
         }
     }
 
+    /// Calories and protein eaten on each day since `day` (inclusive), for days with something logged.
+    public func dailyIntake(since day: String) throws -> [String: DailyIntake] {
+        let meals = try writer.read { db in try Meal.filter(Column("day") >= day && Column("removed") == false).fetchAll(db) }
+        var out: [String: DailyIntake] = [:]
+        for meal in meals {
+            var total = out[meal.day] ?? DailyIntake(kcal: 0, proteinG: 0)
+            total.kcal += meal.kcal
+            total.proteinG += meal.proteinG
+            out[meal.day] = total
+        }
+        return out
+    }
+
     public func latestWeighIn() throws -> WeighIn? {
         try writer.read { db in try WeighIn.order(Column("day").desc, Column("at").desc).fetchOne(db) }
     }
@@ -378,7 +424,7 @@ extension AZStore {
         let sets = try writer.read { db in
             let workouts = try Workout.filter(Column("day") >= monday && Column("day") <= today && Column("skipped") == false)
                 .fetchAll(db).map { $0.id.uuidString.lowercased() }
-            return try LoggedSet.filter(workouts.contains(Column("workout_id"))).fetchAll(db)
+            return try LoggedSet.filter(workouts.contains(Column("workout_id")) && Column("discarded") == false).fetchAll(db)
         }
         var totals: [String: Double] = [:]
         for set in sets {
@@ -422,6 +468,20 @@ extension AZStore {
         }
     }
 
+    /// Deletes a set as a status: the row stays, every stat leaves it out, and it syncs as a change.
+    public func discardSet(_ id: UUID) throws { try setDiscarded(id, true) }
+
+    /// Undoes `discardSet`.
+    public func restoreSet(_ id: UUID) throws { try setDiscarded(id, false) }
+
+    private func setDiscarded(_ id: UUID, _ discarded: Bool) throws {
+        try writer.write { db in
+            guard var set = try LoggedSet.fetchOne(db, key: id.uuidString.lowercased()), set.discarded != discarded else { return }
+            set.discarded = discarded
+            try set.update(db)
+        }
+    }
+
     /// This week's latest workout of a planned session that has sets, finished or not, with its sets in order.
     public func loggedWorkout(sessionID: UUID, today: String) throws -> (workout: Workout, sets: [LoggedSet])? {
         let monday = Day.adding(1 - (Day.weekday(today) ?? 1), to: today)
@@ -439,6 +499,23 @@ extension AZStore {
         return nil
     }
 
+    /// Every workout of a planned session, newest first, each with its sets that haven't been deleted. A workout with
+    /// none left (all deleted) is left out. Across weeks, so doing a session again keeps the earlier log.
+    public func loggedWorkouts(sessionID: UUID, limit: Int? = nil) throws -> [(workout: Workout, sets: [LoggedSet])] {
+        let workouts = try writer.read { db in
+            try Workout.filter(Column("planned_session_id") == sessionID.uuidString.lowercased() && Column("skipped") == false)
+                .order(Column("day").desc, Column("started_at").desc).fetchAll(db)
+        }
+        var out: [(workout: Workout, sets: [LoggedSet])] = []
+        for workout in workouts {
+            let sets = try sets(in: workout.id)
+            if sets.isEmpty { continue }
+            out.append((workout, sets))
+            if let limit, out.count >= limit { break }
+        }
+        return out
+    }
+
     /// The workout still open (not finished, not skipped) from today or yesterday, for the bar and the Live Activity.
     public func openWorkout(today: String) throws -> Workout? {
         try writer.read { db in
@@ -449,10 +526,11 @@ extension AZStore {
         }
     }
 
-    public func finishWorkout(_ id: UUID, now: Date = .now) throws {
+    public func finishWorkout(_ id: UUID, pausedSeconds: Double = 0, now: Date = .now) throws {
         try writer.write { db in
             guard var workout = try Workout.fetchOne(db, key: id.uuidString.lowercased()) else { return }
             workout.endedAt = now
+            workout.pausedSeconds = pausedSeconds > 0 ? pausedSeconds : nil
             try workout.update(db)
         }
     }
@@ -467,6 +545,7 @@ extension AZStore {
                 for workout in workouts {
                     let sets = try LoggedSet.filter(
                         Column("workout_id") == workout.id.uuidString.lowercased() && Column("exercise_id") == id
+                            && Column("discarded") == false
                     ).order(Column("position")).fetchAll(db)
                     if !sets.isEmpty {
                         out[id] = sets

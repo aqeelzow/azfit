@@ -40,9 +40,9 @@ import Testing
         #expect(custom.primaryMuscles == ["biceps", "forearms"])
         #expect(try store.plan().flatMap(\.exercises).filter { $0.exerciseID == custom.id }.count == 2)
         // Screens name it, and it counts toward volume.
-        #expect(try lines(store).contains { $0.exerciseID == custom.id && $0.name == "Zottman curl" })
+        #expect(try lines(store).contains { $0.exerciseID == custom.id && $0.name == "Zottman Curl" })
         #expect(try store.volume(today: "2026-11-25").count == Library.standard.muscles.count)
-        #expect(try store.withCustomExercises().exercise(custom.id)?.name == "Zottman curl")
+        #expect(try store.withCustomExercises().exercise(custom.id)?.name == "Zottman Curl")
         #expect(try store.divSwap(into: custom.id)?.id == saved[1].id)
         // The swap undoes; the library entry stays so nothing that refers to it loses its name.
         try store.undo(saved[1].id)
@@ -108,5 +108,109 @@ import Testing
         let saved = try apply(store, .setLoad(exercise: "back squats", newLoadKg: 100))
         #expect(saved.map(\.status) == [.applied])
         #expect(try store.plan().flatMap(\.exercises).filter { $0.exerciseID == "back_squat" }.allSatisfy { $0.loadKg == 100 })
+    }
+
+    @Test func repsLeftTargetAppliesPersistsShowsAndUndoes() throws {
+        let store = try store()
+        let seq = try store.lastSeq()
+        let saved = try apply(store, .setTargetRIR(exercise: "back squats", rir: 1))
+        #expect(saved.map(\.status) == [.applied])
+        let rows = try store.plan().flatMap(\.exercises).filter { $0.exerciseID == "back_squat" }
+        #expect(!rows.isEmpty && rows.allSatisfy { $0.targetRIR == 1 })
+        #expect(try lines(store).first { $0.exerciseID == "back_squat" }?.prescription.hasSuffix("· RIR 1") == true)
+        #expect(try lines(store).first { $0.exerciseID == "back_squat" }?.effectiveTargetRIR == 1)
+        // The change is in the sync log with its new column.
+        let batch = try store.changes(after: seq)
+        let sent = batch.rows.filter { $0.table == "planned_exercise" }.compactMap { $0.columns?.first { $0.name == "target_rir" } }
+        #expect(!sent.isEmpty && sent.allSatisfy { $0.value == .real(1) })
+        try store.undo(saved[0].id)
+        let back = try store.plan().flatMap(\.exercises).filter { $0.exerciseID == "back_squat" }
+        #expect(back.allSatisfy { $0.targetRIR == nil })
+        #expect(try lines(store).first { $0.exerciseID == "back_squat" }?.prescription.contains("RIR") == false)
+    }
+
+    @Test func renamingAMealStoresTitleCaseSyncsAndUndoes() throws {
+        let store = try store()
+        let meal = Meal(
+            day: "2026-11-25", name: "Wrap", kcal: 600, kcalLow: 500, kcalHigh: 700, proteinG: 40, carbsG: 50, fatG: 20,
+            source: .photo, slot: .lunch)
+        try store.logMeal(meal)
+        let original = try #require(try store.meals(on: meal.day).first)
+        let other = try AZStore.inMemory()
+        try other.apply(try store.changes(after: 0), from: "phone")
+        let id = meal.id.uuidString.lowercased()
+        // Div reads the id.
+        #expect(try store.divData(today: "2026-11-25")?.days.first?.meals.first?.id == id)
+        let seq = try store.lastSeq()
+        let saved = try #require(try apply(store, .renameMeal(mealID: id, name: " chicken shawarma plate ", from: "Stale Title")).first)
+        #expect(saved.status == .applied)
+        #expect(saved.proposal.change.summary.title == "Renamed Meal: Wrap → Chicken Shawarma Plate")
+        var expected = original
+        expected.name = "Chicken Shawarma Plate"
+        #expect(try store.meals(on: meal.day) == [expected])
+        let batch = try store.changes(after: seq)
+        try other.apply(batch, from: "phone")
+        #expect(try other.meals(on: meal.day) == [expected])
+
+        // Undo on the peer after the person moved and discarded the meal.
+        let peerSeq = try other.lastSeq()
+        try other.moveMeal(meal.id, to: .dinner)
+        try other.removeMeal(meal.id)
+        try other.undo(saved.id)
+        #expect(try other.meals(on: meal.day).isEmpty)
+        try store.apply(try other.changes(after: peerSeq), from: "mac")
+        #expect(try store.divChange(saved.id)?.status == .undone)
+        #expect(try store.meals(on: meal.day).isEmpty)
+        try store.restoreMeal(meal.id)
+        expected.name = original.name
+        expected.slot = .dinner
+        #expect(try store.meals(on: meal.day) == [expected])
+    }
+
+    @Test func renamingAnUnknownRemovedOrBadlyNamedMealWaits() throws {
+        let store = try store()
+        let meal = Meal(day: "2026-11-25", name: "Wrap", kcal: 600, proteinG: 40, carbsG: 50, fatG: 20, source: .typed)
+        try store.logMeal(meal)
+        let id = meal.id.uuidString
+        for change in [
+            PlanChange.renameMeal(mealID: UUID().uuidString, name: "Falafel", from: nil), .renameMeal(mealID: id, name: " ", from: nil),
+            .renameMeal(mealID: id, name: "  wrap  "), .renameMeal(mealID: id, name: String(repeating: "a", count: 61)),
+        ] {
+            #expect(try apply(store, change).map(\.status) == [.proposed])
+        }
+        try store.removeMeal(meal.id)
+        #expect(try store.divData(today: meal.day)?.days.flatMap(\.meals).isEmpty == true)
+        #expect(try apply(store, .renameMeal(mealID: id, name: "Falafel", from: nil)).map(\.status) == [.proposed])
+    }
+
+    @Test func repsLeftTargetOutOfRangeOrNotInThePlanWaits() throws {
+        let store = try store()
+        for change in [
+            PlanChange.setTargetRIR(exercise: "Back squat", rir: 5), .setTargetRIR(exercise: "Back squat", rir: -1),
+            .setTargetRIR(exercise: "Snatch", rir: 1),
+        ] {
+            #expect(try apply(store, change).map(\.status) == [.proposed])
+        }
+    }
+
+    @Test func repsLeftTargetFeedsTheSessionReviewAndDivsData() throws {
+        let store = try store()
+        _ = try apply(store, .setTargetRIR(exercise: "Back squat", rir: 0))
+        let squat = try #require(try store.plan().flatMap(\.exercises).first { $0.exerciseID == "back_squat" })
+        #expect(squat.effectiveTargetRIR == 0)
+        #expect(PlannedExercise(sessionID: UUID(), exerciseID: "x", position: 0, sets: 3, repMin: 6, repMax: 8).effectiveTargetRIR == 2)
+    }
+
+    @Test func aNewTargetReachesAPeerAndAnUnsetOneIsNotSent() throws {
+        let store = try store()
+        let other = try AZStore.inMemory()
+        _ = try apply(store, .setTargetRIR(exercise: "Back squat", rir: 3))
+        try other.apply(try store.changes(after: 0), from: "phone")
+        let theirs = try other.plan().flatMap(\.exercises).filter { $0.exerciseID == "back_squat" }
+        #expect(!theirs.isEmpty && theirs.allSatisfy { $0.targetRIR == 3 })
+        // A plan row nobody set a target on carries no target_rir column, so an older peer still takes it.
+        let fresh = try self.store()
+        let columns = try fresh.changes(after: 0).rows.filter { $0.table == "planned_exercise" }.compactMap(\.columns)
+        #expect(!columns.isEmpty && columns.allSatisfy { !$0.contains { $0.name == "target_rir" } })
     }
 }

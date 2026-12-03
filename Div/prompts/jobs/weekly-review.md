@@ -38,6 +38,7 @@ Ranges in g per kg of body weight: cut 2.0 to 2.2, recomp 1.8 to 2.2, build 1.6 
 
 - `set_load`: when an exercise's `hit_top_of_range_sessions` is 2 or more. About 2.5 kg for upper-body lifts and 5 kg for lower-body lifts, never more than 10% of the current load. Use the name exactly as in `current_loads`.
 - `set_prescription`: only when the data shows the range no longer fits, such as every set at the top of the range with the load unable to rise, or sets repeatedly missing the bottom. Give all three numbers (`sets`, `rep_min`, `rep_max`); one set or a rep or two is a small step.
+- `set_target_rir`: reps to leave in the tank (0 to 4, `target_rir` in `current_loads`, 2 when unset). Lower it by 1 on a lift late in a block when its e1RM is steady and recovery is good; raise it by 1 when recovery is poor or e1RM is falling at the same RIR. One step of 1 per lift per review.
 - `change_volume`: for muscles `below_mev`, add 2 sets; for `above_mrv`, remove 2 to 4. Never more than 4 either way.
 - `schedule_deload`: only when e1RM is falling at the same RIR across lifts (a lift with no `avg_rir` didn't record RIR, so it can't show this) together with poor sleep or lower HRV. One week, starting the Monday after `week_ending`.
 - `swap_exercise`: only with a concrete reason in the data or `memories`, such as a lift stalling for the whole window while others progress, or a reported injury. `weeks`: 2 to 4 for an injury or a stall, so the original comes back; 0 only when the original shouldn't return.

@@ -172,6 +172,8 @@ public struct DivData: Codable, Sendable, Equatable {
         public var repMax: Int
         public var loadKg: Double
         public var hitTopOfRangeSessions: Int?
+        /// Reps to leave in the tank. Absent from older data: the default, 2.
+        public var targetRir: Double?
     }
 
     public struct WeighIn: Codable, Sendable, Equatable {
@@ -192,6 +194,8 @@ public struct DivData: Codable, Sendable, Equatable {
     }
 
     public struct Meal: Codable, Sendable, Equatable {
+        /// The meal's id, for `rename_meal`. Nil in older data.
+        public var id: String? = nil
         public var time: String
         public var name: String
         public var kcal: Double

@@ -11,6 +11,8 @@ public struct PlanContext: Sendable {
         public var sets: Int? = nil
         public var repMin: Int? = nil
         public var repMax: Int? = nil
+        /// The exercise's reps-left target, when the job's data has it.
+        public var targetRIR: Int? = nil
     }
 
     /// Which job the changes came from. Only the weekly review may move calories or protein.
@@ -31,6 +33,8 @@ public struct PlanContext: Sendable {
     public var volume: [String: (sets: Int, mrv: Int)]
     /// Session names in the plan, lowercased. Nil when the job's data doesn't include the plan.
     public var sessions: Set<String>?
+    /// Logged meal names by id (lowercased). Nil when the job's data doesn't include meals.
+    public var meals: [String: String]?
 
     /// The plan's entry for an exercise as Div wrote it: the same name, or the same exercise spelled differently.
     func load(for name: String) -> Load? {
@@ -57,13 +61,15 @@ public struct PlanContext: Sendable {
                 return (
                     load.exercise.lowercased(),
                     Load(
-                        loadKg: load.loadKg, hitTopOfRangeSessions: load.hitTopOfRangeSessions, repMin: range.first, repMax: range.last)
+                        loadKg: load.loadKg, hitTopOfRangeSessions: load.hitTopOfRangeSessions, repMin: range.first, repMax: range.last,
+                        targetRIR: Int((load.targetRir ?? 2).rounded()))
                 )
             },
             uniquingKeysWith: { first, _ in first })
         volume = Dictionary(
             s.volume.map { ($0.muscle.lowercased(), (sets: $0.setsThisWeek, mrv: $0.mrv)) }, uniquingKeysWith: { first, _ in first })
         sessions = nil
+        meals = nil
     }
 
     public init(chat data: DivData) {
@@ -82,11 +88,14 @@ public struct PlanContext: Sendable {
         for exercise in data.plan.flatMap(\.exercises) where loads[exercise.exercise.lowercased()] == nil {
             loads[exercise.exercise.lowercased()] = Load(
                 loadKg: exercise.loadKg, hitTopOfRangeSessions: exercise.hitTopOfRangeSessions ?? 0, sets: exercise.sets,
-                repMin: exercise.repMin, repMax: exercise.repMax)
+                repMin: exercise.repMin, repMax: exercise.repMax, targetRIR: Int((exercise.targetRir ?? 2).rounded()))
         }
         self.loads = loads
         volume = [:]
         sessions = Set(data.plan.map { $0.name.lowercased() })
+        meals = Dictionary(
+            data.days.flatMap(\.meals).compactMap { meal in meal.id.map { ($0.lowercased(), meal.name) } },
+            uniquingKeysWith: { first, _ in first })
     }
 }
 
@@ -94,7 +103,14 @@ public struct PlanContext: Sendable {
 /// person's autonomy switches choose between applying and asking; structural changes always ask.
 public enum ChangePolicy {
     public static func check(_ changes: [Proposal], context: PlanContext, autonomy: Autonomy) -> [Checked<Proposal>] {
-        var checked = changes.map { check($0, context: context, autonomy: autonomy) }
+        var context = context
+        var checked = changes.map { proposal in
+            let result = check(proposal, context: context, autonomy: autonomy)
+            if result.verdict == .apply, case .renameMeal(let mealID, let name, _) = result.item.change {
+                context.meals?[mealID] = name
+            }
+            return result
+        }
         // At most one calorie change per review.
         var seenCalorie = false
         for i in checked.indices {
@@ -188,6 +204,27 @@ public enum ChangePolicy {
             let small = abs(sets - was) <= 1 && abs(repMin - wasMin) <= 2 && abs(repMax - wasMax) <= 2
             if !small { return propose("A bigger change to sets or reps asks first.") }
             return autonomy.workoutTweaks ? apply("Small change.") : propose("Changes to sets and reps ask first in your settings.")
+
+        case .setTargetRIR(let exercise, let rir):
+            guard let current = c.load(for: exercise) else { return refuse("\"\(exercise)\" isn't in the plan.") }
+            if !Limits.targetRIRRange.contains(rir) {
+                return refuse("\(rir) reps left is outside \(Limits.targetRIRRange.lowerBound) to \(Limits.targetRIRRange.upperBound).")
+            }
+            guard let was = current.targetRIR else { return propose("The current target isn't known here, so it asks first.") }
+            if was == rir { return refuse("No change from \(was) reps left.") }
+            if abs(rir - was) > Limits.targetRIRRoutineStep { return propose("A bigger change to the target asks first.") }
+            return autonomy.workoutTweaks ? apply("Small change.") : propose("Changes to reps left ask first in your settings.")
+
+        case .renameMeal(let mealID, let name, _):
+            guard let newName = PlanChange.mealName(name) else {
+                return refuse("A meal name is \(Limits.mealNameLength.lowerBound) to \(Limits.mealNameLength.upperBound) characters.")
+            }
+            guard let meals = c.meals else { return refuse("This job can't see the meal log.") }
+            guard let was = meals[mealID.lowercased()] else { return refuse("No meal with id \"\(mealID)\" in the log.") }
+            if PlanChange.mealName(was) == newName { return refuse("The meal is already called \"\(was)\".") }
+            var checked = apply("Only the name changes, and Undo puts it back.")
+            checked.item.change = .renameMeal(mealID: mealID.lowercased(), name: newName, from: was)
+            return checked
 
         case .addCustomExercise(let name, let muscles, let equipment):
             if let problem = CustomExercise.problem(name: name, muscles: muscles, equipment: equipment) { return refuse(problem) }

@@ -28,6 +28,8 @@ final class AppEnvironment {
     private(set) var profile: Profile?
     /// Bumped after every write, so screens reading the store refresh.
     private(set) var revision = 0
+    /// The day the Eat screen is showing, when it isn't today. Nil: today. Food logged from Eat goes to this day.
+    var eatDay: String?
     /// Where logging out stands, for the logout screen.
     private(set) var logOut: LogOutState = .idle
     /// Workouts Div is reviewing right now.
@@ -80,7 +82,7 @@ final class AppEnvironment {
     /// Finishes the workout in progress (what was logged is kept) and stops its timers.
     func endLiveWorkout() {
         if let id = live.workoutID {
-            try? store.finishWorkout(id)
+            try? store.finishWorkout(id, pausedSeconds: live.clock.pausedTime(at: .now))
             changed()
             reviewFinishedWorkouts()
         }

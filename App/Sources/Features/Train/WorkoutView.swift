@@ -180,9 +180,9 @@ struct WorkoutView: View {
                                             }
                                     }
                                 }
+                                // Every exercise gets the same width, split into its sets.
                                 .frame(height: isCurrent ? 12 : 6)
-                                .frame(maxWidth: .infinity)
-                                .layoutPriority(isCurrent ? 1 : 0)
+                                .frame(minWidth: 0, maxWidth: .infinity)
                             }
                         }
                         .accessibilityHidden(true)
@@ -248,7 +248,7 @@ struct WorkoutView: View {
                                 Text(next.name).font(.az(16, .bold))
                                 if next.swappedFrom != nil { DivMark(size: 16) }
                             }
-                            Text(next.swappedFrom.map { "Swapped In for \($0.lowercased()) · \(next.prescription)" } ?? next.prescription)
+                            Text(next.swappedFrom.map { "Swapped In for \($0) · \(next.prescription)" } ?? next.prescription)
                                 .font(.az(14)).foregroundStyle(AZColor.muted)
                         }
                         .frame(minHeight: 56)
@@ -385,7 +385,7 @@ struct WorkoutView: View {
             case .coaching:
                 if changedByDiv(done) { note("Div set this weight for today. Change it if you like.", byDiv: true) }
             case .relatedLift(let name):
-                note("Div's starting guess, from your \(name.lowercased()).\(perHand) Adjust it if it feels off.", byDiv: true)
+                note("Div's starting guess, from your \(name).\(perHand) Adjust it if it feels off.", byDiv: true)
             case .bodyWeight:
                 note("Div's starting guess, from your body weight.\(perHand) Light on purpose, so adjust it.", byDiv: true)
             case .unknown(let why): note(why, byDiv: false)
@@ -442,7 +442,7 @@ struct WorkoutView: View {
     private func situation(_ line: SessionPreview.Line) -> SetCoach.Situation {
         SetCoach.Situation(
             exercise: Library.standard.exercise(line.exerciseID), name: line.name, sets: line.sets, repMin: line.repMin,
-            repMax: line.repMax, targetRIR: AZStore.targetRIR,
+            repMax: line.repMax, targetRIR: line.effectiveTargetRIR,
             done: sets(of: line).map { .init(loadKg: $0.loadKg, reps: $0.reps, rir: coach.effortNotGiven.contains($0.id) ? nil : $0.rir) },
             plannedKg: line.loadKg, startedFromGuess: coach.guessed.contains(line.exerciseID), units: units,
             mayAdjust: environment.profile?.autonomy.workoutTweaks ?? true, asked: coach.asked[line.exerciseID] ?? [])
@@ -578,7 +578,7 @@ struct WorkoutView: View {
         let hasNext = done.count < line.sets
         return WorkoutContext(
             session: session.session.name, exercise: line.name, liftUnit: units.liftLoad == .lb ? "lb" : "kg", sets: line.sets,
-            repMin: line.repMin, repMax: line.repMax, targetRir: AZStore.targetRIR,
+            repMin: line.repMin, repMax: line.repMax, targetRir: line.effectiveTargetRIR,
             plannedLoad: line.loadKg.map { label(LiftLoads.shown($0, for: Library.standard.exercise(line.exerciseID), units: units)) },
             done: done.map { .init(load: label($0.loadKg), reps: $0.reps, rir: coach.effortNotGiven.contains($0.id) ? nil : $0.rir) },
             nextLoad: hasNext ? typed.map(label) : nil, nextLoadFrom: hasNext ? from : nil, nextReps: hasNext ? Int(reps) : nil,

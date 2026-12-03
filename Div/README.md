@@ -40,7 +40,7 @@ phone ──job──▶ Mac bridge ──codex exec──▶ GPT-6.2 Astra (Cha
 | estimate-meal | GPT-6.2 Astra | Haiku | attached photo, note, plate size, scale weight, similar meals | nothing: it estimates, the person logs |
 | revise-meal | GPT-6.2 Astra | Haiku | the previous estimate, Div's question and the answer (no photo) | nothing |
 | in-workout | GPT-6.2 Astra | Haiku | the exercise in progress: prescription and sets so far | the next set: keep, fewer reps or less load apply; more load or stopping ask |
-| chat | GPT-6.2 Astra | Opus | the conversation, and the exercise in progress when asked mid-workout; data through read tools | loads, swaps, moves, volume, deloads (never calories or protein) |
+| chat | GPT-6.2 Astra | Opus | the conversation, and the exercise in progress when asked mid-workout; data through read tools | meal names, loads, swaps, moves, volume, deloads (never calories or protein) |
 
 The phone doesn't run the in-workout job: a round trip is too slow between sets and needs the Mac. `SetCoach` in AZMath applies the same rules on the phone the moment a set is logged (D-041). The prompt, its evals and `div workout` stay as the written version of those rules and for trying them on a model. If you change a rule in `in-workout.md`, change `SetCoach` and its tests too. During a workout the person can also ask Div anything: that's the chat job, with the exercise in progress as `workout` in the request.
 
@@ -58,7 +58,7 @@ Bridge/.build/debug/div workout Div/evals/in-workout/reps-dropping.json
 Bridge/.build/debug/div chat "Why did my calories go up?"   # uses Div/evals/chat/data.json
 Bridge/.build/debug/div serve --pair                        # be the bridge for the iPhone app from Terminal
 Bridge/.build/debug/div chat "Should I go to failure?" --workout Div/evals/chat/mid-workout-failure.json
-make eval                                                   # every scenario (31, about a minute); make eval JOB=chat for one job
+make eval                                                   # every scenario (32, about a minute); make eval JOB=chat for one job
 ```
 
 Add `--json` for the full result, `--ask-first` to turn off everything Div may do alone. `--account claude` runs any command on Claude instead of ChatGPT (the menu bar app keeps its own choice). Each run uses some of that plan.

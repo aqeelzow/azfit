@@ -258,6 +258,17 @@ enum Schema {
                     """)
             try logChanges(to: "custom_exercise", db)
         }
+        // A reps-in-reserve target per planned exercise. Nil means the default, 2. The sync triggers fire on any column.
+        migrator.registerMigration("v11 target rir") { db in
+            try db.execute(sql: "ALTER TABLE planned_exercise ADD COLUMN target_rir REAL")
+        }
+        // A set the person deleted: kept, never removed, and left out of every stat. Undo clears it. The sync triggers
+        // fire on any column, so discarding and restoring both sync.
+        migrator.registerMigration("v12 discarded sets") { db in
+            try db.execute(sql: "ALTER TABLE logged_set ADD COLUMN discarded INTEGER NOT NULL DEFAULT 0")
+            // Time spent paused, kept with the workout so its length can be shown on any device.
+            try db.execute(sql: "ALTER TABLE workout ADD COLUMN paused_seconds REAL")
+        }
         return migrator
     }
 

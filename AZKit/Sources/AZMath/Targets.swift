@@ -153,6 +153,19 @@ public enum Targets {
             fatG: Int((k * Double(split.fat) / 100 / MealMath.kcalPerGram.fat).rounded()))
     }
 
+    /// The split that grams already make of `kcal`, rounded to whole percents that add up to 100. Carbs left out are
+    /// what's left after protein and fat. Nil without calories.
+    public static func split(kcal: Int, proteinG: Int?, carbsG: Int?, fatG: Int?) -> MacroSplit? {
+        guard kcal > 0 else { return nil }
+        let k = Double(kcal)
+        let protein = (Double(proteinG ?? 0) * MealMath.kcalPerGram.protein / k * 100).rounded()
+        let fat = (Double(fatG ?? 0) * MealMath.kcalPerGram.fat / k * 100).rounded()
+        let carbs = carbsG.map { (Double($0) * MealMath.kcalPerGram.carbs / k * 100).rounded() } ?? max(0, 100 - protein - fat)
+        // Rounding can leave the three a point off 100: carbs take the difference.
+        let fixedCarbs = max(0, carbs + (100 - protein - fat - carbs))
+        return MacroSplit(protein: Int(protein), carbs: Int(fixedCarbs), fat: Int(fat))
+    }
+
     /// Whether protein, carbs and fat add up to `kcal` (within 2%, and at least 10 kcal).
     public static func fit(_ plan: MacroPlan, kcal: Int) -> MacroFit {
         let off = plan.kcal - kcal

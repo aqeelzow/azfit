@@ -9,6 +9,16 @@ extension AppEnvironment {
         return Day.string(.now)
     }
 
+    /// The day food is logged to: the one Eat is showing (a past day), otherwise today.
+    var logDay: String { eatDay ?? today }
+
+    /// When a food is logged to `logDay`: now on today, otherwise the same time of day on that day.
+    func logTime(_ time: Date = .now) -> Date {
+        guard let eatDay, let date = Day.date(eatDay) else { return time }
+        let c = Calendar.current.dateComponents([.hour, .minute, .second], from: time)
+        return Calendar.current.date(bySettingHour: c.hour ?? 12, minute: c.minute ?? 0, second: c.second ?? 0, of: date) ?? date
+    }
+
     var units: UnitSystem { profile?.units ?? .canadian }
 
     /// Div's latest Sunday review, while it's still this week's news (8 days).

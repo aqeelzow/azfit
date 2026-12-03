@@ -143,7 +143,9 @@ extension AZStore {
         guard let row = try Row.fetchOne(db, sql: "SELECT * FROM \(table) WHERE id = ?", arguments: [id]) else {
             return SyncRow(table: table, id: id, columns: nil)
         }
-        return SyncRow(table: table, id: id, columns: row.columnNames.map { SyncColumn($0, SyncValue(row[$0] as DatabaseValue)) })
+        // An unset reps-left target isn't sent, so a peer on a build from before the column keeps working until one is set.
+        let names = row.columnNames.filter { !(table == "planned_exercise" && $0 == "target_rir" && row[$0] as DatabaseValue == .null) }
+        return SyncRow(table: table, id: id, columns: names.map { SyncColumn($0, SyncValue(row[$0] as DatabaseValue)) })
     }
 
     /// Upserts or deletes rows. Only known tables and columns.
@@ -158,13 +160,18 @@ extension AZStore {
             if let unknown = columns.first(where: { !known.contains($0.name) }) {
                 throw SyncError.unknownColumn(table: row.table, column: unknown.name)
             }
-            let names = columns.map(\.name)
+            var all: [SyncColumn] = columns
+            // A row without the target is a row with none (an Undo to before one was set sends it that way).
+            if row.table == "planned_exercise", known.contains("target_rir"), !all.contains(where: { $0.name == "target_rir" }) {
+                all.append(SyncColumn("target_rir", .null))
+            }
+            let names = all.map { $0.name }
             let marks = Array(repeating: "?", count: names.count).joined(separator: ", ")
             let updates = names.filter { $0 != "id" }.map { "\($0) = excluded.\($0)" }.joined(separator: ", ")
             try db.execute(
                 sql:
                     "INSERT INTO \(row.table) (\(names.joined(separator: ", "))) VALUES (\(marks)) ON CONFLICT(id) DO UPDATE SET \(updates)",
-                arguments: StatementArguments(columns.map(\.value.databaseValue)))
+                arguments: StatementArguments(all.map { $0.value.databaseValue }))
         }
     }
 

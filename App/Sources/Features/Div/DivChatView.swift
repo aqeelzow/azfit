@@ -25,7 +25,7 @@ struct DivChatView: View {
                 }
                 .buttonStyle(.plain)
             } trailing: {
-                IconButton(systemImage: "mic", label: "Talk to Div") { router.present(.voice) }
+                IconButton(systemImage: "brain", label: "What Div Knows") { router.push(.memory) }
             }
 
             ScrollView {

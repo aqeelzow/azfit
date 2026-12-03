@@ -37,7 +37,7 @@ import Testing
     @Test func newFoodsSyncOnceToACapablePeer() throws {
         let phone = try AZStore.inMemory()
         try phone.start(person(), weightKg: 82, today: "2026-11-25")
-        let bar = food("Test bar")
+        let bar = food("Test Bar")
         try phone.saveCustomFood(bar)
         let bridge = try AZStore.inMemory()
 
@@ -45,7 +45,7 @@ import Testing
         #expect(batch.rows.contains { $0.table == "custom_food" && $0.id == bar.id.uuidString.lowercased() })
         try bridge.apply(batch, from: "phone")
         try phone.setAcknowledged(batch.lastSeq, by: Self.bridge)
-        #expect(try bridge.customFoods().map(\.name) == ["Test bar"])
+        #expect(try bridge.customFoods().map(\.name) == ["Test Bar"])
         #expect(try phone.outgoingChanges(to: Self.bridge, customFoods: true).rows.isEmpty)
         #expect(try phone.logOutStatus(for: Self.bridge).unsent == 0)
     }
@@ -53,7 +53,7 @@ import Testing
     @Test func anOlderBridgeIsNotToldAboutFoodsItCannotTake() throws {
         let phone = try AZStore.inMemory()
         try phone.start(person(), weightKg: 82, today: "2026-11-25")
-        try phone.saveCustomFood(food("Test bar"))
+        try phone.saveCustomFood(food("Test Bar"))
         let oldBridge = try AZStore.inMemory()
 
         // The bridge doesn't take custom foods: the batch leaves them out, and the sequence still moves on, so the
@@ -75,7 +75,7 @@ import Testing
         #expect(later.rows.map(\.table) == ["custom_food"])
         try oldBridge.apply(later, from: "phone")
         try phone.setAcknowledged(later.lastSeq, by: Self.bridge)
-        #expect(try oldBridge.customFoods().map(\.name) == ["Test bar"])
+        #expect(try oldBridge.customFoods().map(\.name) == ["Test Bar"])
         #expect(try phone.logOutStatus(for: Self.bridge).unsent == 0)
     }
 
@@ -92,7 +92,7 @@ import Testing
     @Test func aWipeRefusesStaleOrUnsavedStateUnlessDiscarded() throws {
         let phone = try AZStore.inMemory()
         try phone.start(person(), weightKg: 82, today: "2026-11-25")
-        try phone.saveCustomFood(food("Test bar"))
+        try phone.saveCustomFood(food("Test Bar"))
         let newest = try phone.lastSeq()
 
         #expect(throws: LogOutProblem.changedSinceBackup) {
@@ -132,7 +132,7 @@ import Testing
     @Test func aBackupSurvivesTheJSONRoundTripWithoutFakeConflicts() throws {
         let phone = try AZStore.inMemory()
         try phone.start(person(), weightKg: 82, today: "2026-11-25")
-        try phone.saveCustomFood(food("Test bar"))
+        try phone.saveCustomFood(food("Test Bar"))
         let bridge = try AZStore.inMemory()
         _ = try bridge.applyBackup(try phone.snapshot(), from: "phone")
         // Whole-number reals travel as integers on the wire; that's the same value, not a change.
@@ -143,7 +143,7 @@ import Testing
     @Test func aRestoredPersonKeepsFoodsAndNewWritesSync() throws {
         let phone = try AZStore.inMemory()
         try phone.start(person(), weightKg: 82, today: "2026-11-25")
-        try phone.saveCustomFood(food("Test bar"))
+        try phone.saveCustomFood(food("Test Bar"))
         let bridge = try AZStore.inMemory()
         let backup = try phone.snapshot()
         _ = try bridge.applyBackup(backup, from: "phone")
@@ -153,11 +153,11 @@ import Testing
         // Signing in on a fresh phone restores the foods, then new writes go to the Mac numbered after its copy.
         let next = try AZStore.inMemory()
         try next.restore(try bridge.snapshot(), phoneSeqOnBridge: try bridge.receivedSeq(from: "phone"), from: Self.bridge)
-        #expect(try next.customFoods().map(\.name) == ["Test bar"])
-        try next.saveCustomFood(food("New bar"))
+        #expect(try next.customFoods().map(\.name) == ["Test Bar"])
+        try next.saveCustomFood(food("New Bar"))
         let push = try next.outgoingChanges(to: Self.bridge, customFoods: true)
         #expect(Set(push.rows.map(\.table)) == ["custom_food"])
         try bridge.apply(push, from: "phone")
-        #expect(try bridge.customFoods().map(\.name).sorted() == ["New bar", "Test bar"])
+        #expect(try bridge.customFoods().map(\.name).sorted() == ["New Bar", "Test Bar"])
     }
 }

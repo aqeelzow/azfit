@@ -107,13 +107,14 @@ struct MealView: View {
         #if DEBUG && targetEnvironment(simulator)
         if photo.jpeg.isEmpty, photo.volume != nil { return "Synthetic food scan" }
         #endif
-        return current?.estimate.mealName ?? "Your meal"
+        return current?.estimate.displayName ?? "Your meal"
     }
 
     /// "Lunch · 1:12 PM", with the day when it isn't today.
     private var when: String {
         let time = photo.takenAt.formatted(date: .omitted, time: .shortened)
-        let day = Calendar.current.isDateInToday(photo.takenAt) ? "" : "\(SnapMealView.dayLabel(photo.takenAt)) · "
+        let day =
+            Calendar.current.isDateInToday(photo.takenAt) || environment.eatDay != nil ? "" : "\(SnapMealView.dayLabel(photo.takenAt)) · "
         return "\(photo.slot?.title ?? Meal.mealTime(at: photo.takenAt)) · \(day)\(time)"
     }
 
@@ -321,7 +322,7 @@ struct MealView: View {
 
     private func row(_ item: MealItem, isNew: Bool) -> some View {
         HStack(spacing: 8) {
-            Text(item.name).fontWeight(.semibold).foregroundStyle(isNew ? AZColor.divInk : AZColor.ink).lineLimit(2)
+            Text(item.displayName).fontWeight(.semibold).foregroundStyle(isNew ? AZColor.divInk : AZColor.ink).lineLimit(2)
                 .multilineTextAlignment(.leading)
             Spacer(minLength: 8)
             Text(item.portion).foregroundStyle(AZColor.muted).lineLimit(1).minimumScaleFactor(0.8)
@@ -472,8 +473,10 @@ struct MealView: View {
     }
 
     private func log(_ reply: MealEstimateReply) {
+        let past = environment.eatDay != nil
         let meal = Meal(
-            day: Day.string(photo.takenAt), at: photo.takenAt, name: reply.estimate.mealName, kcal: Double(reply.totals.kcal),
+            day: past ? environment.logDay : Day.string(photo.takenAt), at: past ? environment.logTime(photo.takenAt) : photo.takenAt,
+            name: reply.estimate.mealName, kcal: Double(reply.totals.kcal),
             kcalLow: reply.estimate.kcalLow, kcalHigh: reply.estimate.kcalHigh, proteinG: reply.totals.proteinG,
             carbsG: reply.totals.carbsG, fatG: reply.totals.fatG, source: .photo, slot: photo.slot)
         do {
