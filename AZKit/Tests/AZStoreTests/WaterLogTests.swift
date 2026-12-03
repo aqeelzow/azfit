@@ -51,4 +51,16 @@ import Testing
         try store.removeLastWater(on: day)
         #expect(try store.water(on: day) == 0)
     }
+
+    @Test func anAbsurdTotalIsCappedAndMinusAfterACorrectionStopsAtZero() throws {
+        let store = try AZStore.inMemory()
+        try store.editWater(.set(100_000), on: day)
+        #expect(try store.water(on: day) == 10_000)
+        try store.editWater(.set(300), on: day)
+        try store.editWater(.adjust(-250), on: day)
+        try store.editWater(.adjust(-250), on: day)
+        #expect(try store.water(on: day) == 0)
+        try store.removeLastWater(on: day)
+        #expect(try store.water(on: day) == 0)
+    }
 }

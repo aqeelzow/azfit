@@ -309,6 +309,12 @@ Every cold launch: the accent colour grows from the middle as a rounded square (
 - ChangePolicy applies a rename on its own. It refuses unknown or discarded meals, names outside 1 to 60 characters after trimming, and names that already display the same way in Title Case.
 - AZStore updates the existing meal name with `FoodName.title`. Chat and the Div Log show the previous and new titles. Undo restores the previous name and marks the change undone, preserving subsequent edits to portions, timing and discard status. The meal and change use ordinary sync.
 
+### D-051 Water can be edited to a total, with a 10 L ceiling
+**Accepted** (2026-12-03). Extends the water counting in D-035.
+- **Editing.** The Eat screen's water sheet sets the day's total or adds and subtracts amounts, on any day shown. A change is saved as the difference, a new `water_log` row, so earlier entries and sync stay intact. A total never goes below 0 and never above 10 L, whichever way it is reached (`WaterEdit` in AZMath).
+- **Typing.** An explicit "ml" or "L" always wins. A bare number of 20 or less is litres ("1.5" is 1500 ml); a larger bare number is millilitres ("250"). Text that isn't a number, or is over 10 L, is not accepted and can't be saved.
+- **Take back.** The minus button removes the latest addition (marked removed, never deleted); if a subtraction was already logged, the rest of that addition stays so the total doesn't jump.
+
 ## Open questions
 
 1. Bridge distribution: notarized download, or Mac App Store (sandboxing conflicts with running `claude`, so probably download).

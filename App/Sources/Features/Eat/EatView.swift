@@ -473,7 +473,7 @@ private struct WaterEditSheet: View {
                     WaterSummary(ml: edit?.total(from: water.ml) ?? water.ml, goal: water.goal)
                     amountField("Day Total", text: totalText)
                     if edit == nil {
-                        Text("Enter a total in ml or L.").font(.az(14)).foregroundStyle(AZColor.muted)
+                        Text("Enter an amount up to 10 L, like 1.5 L or 1500 ml.").font(.az(14)).foregroundStyle(AZColor.muted)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         SectionLabel(text: "Quick Adjustments")
@@ -525,8 +525,8 @@ private struct WaterEditSheet: View {
 
     private func amountField(_ title: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            SectionLabel(text: "\(title) (ml)")
-            TextField("e.g. 1500 ml or 1.5 L", text: text)
+            SectionLabel(text: title)
+            TextField("1.5 L or 1500 ml (20 or less is litres)", text: text)
                 .accessibilityLabel("\(title) in millilitres or litres")
                 .keyboardType(.numbersAndPunctuation)
                 .textInputAutocapitalization(.never)
