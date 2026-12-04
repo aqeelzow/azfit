@@ -86,7 +86,7 @@ extension DivData {
                 date: day, complete: complete[day] ?? false,
                 meals: meals.filter { $0.day == day }.sorted { $0.at < $1.at }.map {
                     Meal(
-                        id: $0.id.uuidString.lowercased(), time: time.string(from: $0.at), name: $0.name, kcal: $0.kcal,
+                        id: $0.id.uuidString.lowercased(), time: $0.hasTime ? time.string(from: $0.at) : nil, name: $0.name, kcal: $0.kcal,
                         proteinG: $0.proteinG, carbsG: $0.carbsG, fatG: $0.fatG)
                 })
         }

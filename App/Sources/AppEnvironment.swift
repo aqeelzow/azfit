@@ -195,7 +195,7 @@ final class AppEnvironment {
     }
 
     /// Settings that belong to whoever is using this phone, cleared on logout so the next person starts clean.
-    private static let personalDefaults = ["scanIntroSeen", "scanVoice", FoodScanView.plateDiameterKey]
+    private static let personalDefaults = ["scanIntroSeen", "scanVoice", FoodScanView.plateDiameterKey, AppEnvironment.logFoodTimesKey]
 
     /// Phase one: backs up everything to the paired Mac and checks that the Mac holds it. Sending drains what's pending;
     /// the backup is only complete when this phone's persisted acknowledgement reaches its newest sequence. Clears nothing.

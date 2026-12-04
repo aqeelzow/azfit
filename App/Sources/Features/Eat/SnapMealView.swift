@@ -177,12 +177,16 @@ struct SnapMealView: View {
     }
 
     private func mode(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .font(.az(14, .semibold))
-            .foregroundStyle(isOn ? AZColor.Camera.tagInk : .white.opacity(0.62))
-            .padding(.horizontal, 14).frame(height: 34)
-            .background(isOn ? Color.white : .clear, in: .capsule)
-            .buttonStyle(.plain)
+        // The whole pill is the button, not only the word.
+        Button(action: action) {
+            Text(title)
+                .font(.az(14, .semibold))
+                .foregroundStyle(isOn ? AZColor.Camera.tagInk : .white.opacity(0.62))
+                .padding(.horizontal, 14).frame(height: 44)
+                .background(isOn ? Color.white : .clear, in: .capsule.inset(by: 5))
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
     }
 
     private func takePhoto() async {
@@ -224,23 +228,24 @@ struct SnapMealView: View {
     static func dayLabel(_ date: Date) -> String {
         Calendar.current.isDateInToday(date) ? "today" : date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
+}
 
-    private nonisolated struct Brackets: Shape {
-        func path(in rect: CGRect) -> Path {
-            let arm: CGFloat = 34
-            let r: CGFloat = 18
-            var p = Path()
-            for (x, y, sx, sy) in [
-                (rect.minX, rect.minY, 1.0, 1.0), (rect.maxX, rect.minY, -1.0, 1.0), (rect.minX, rect.maxY, 1.0, -1.0),
-                (rect.maxX, rect.maxY, -1.0, -1.0),
-            ] {
-                p.move(to: CGPoint(x: x, y: y + sy * arm))
-                p.addLine(to: CGPoint(x: x, y: y + sy * r))
-                p.addQuadCurve(to: CGPoint(x: x + sx * r, y: y), control: CGPoint(x: x, y: y))
-                p.addLine(to: CGPoint(x: x + sx * arm, y: y))
-            }
-            return p
+/// Camera-style corner brackets. Shared with the food scan.
+nonisolated struct Brackets: Shape {
+    func path(in rect: CGRect) -> Path {
+        let arm = min(34, min(rect.width, rect.height) / 3)
+        let r = min(18, arm / 2)
+        var p = Path()
+        for (x, y, sx, sy) in [
+            (rect.minX, rect.minY, 1.0, 1.0), (rect.maxX, rect.minY, -1.0, 1.0), (rect.minX, rect.maxY, 1.0, -1.0),
+            (rect.maxX, rect.maxY, -1.0, -1.0),
+        ] {
+            p.move(to: CGPoint(x: x, y: y + sy * arm))
+            p.addLine(to: CGPoint(x: x, y: y + sy * r))
+            p.addQuadCurve(to: CGPoint(x: x + sx * r, y: y), control: CGPoint(x: x, y: y))
+            p.addLine(to: CGPoint(x: x + sx * arm, y: y))
         }
+        return p
     }
 }
 

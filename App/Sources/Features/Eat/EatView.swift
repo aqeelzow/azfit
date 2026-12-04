@@ -24,7 +24,7 @@ struct EatView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            header.padding(.horizontal, AZSpacing.gutter).padding(.top, 12)
+            header.padding(.horizontal, AZSpacing.gutter).padding(.top, 12).padding(.bottom, 10)
             // Swiping pages through the days. Only the shown day and its neighbors are built.
             TabView(selection: $page) {
                 ForEach(-Self.daysBack...0, id: \.self) { offset in
@@ -135,6 +135,8 @@ struct EatView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        // The page fades out softly under the day buttons instead of being cut off against them.
+        .scrollEdgeEffectStyle(.soft, for: .top)
     }
 
     private func summary(_ food: FoodSummary?, day: String) -> some View {
@@ -331,15 +333,12 @@ struct EatView: View {
     }
 
     private func meal(_ meal: Meal, day: String) -> some View {
-        var detail = meal.at.formatted(date: .omitted, time: .shortened)
-        if let low = meal.kcalLow, let high = meal.kcalHigh, meal.kcal > 0 {
-            detail += " · estimate ±\(Int(((high - low) / 2 / meal.kcal * 100).rounded()))%"
-        }
+        let detail = meal.detail { $0.formatted(date: .omitted, time: .shortened) }
         return HStack(spacing: 14) {
             IconTile(systemImage: icon(meal.source), size: 48, foreground: AZColor.muted, background: AZColor.fill)
             VStack(alignment: .leading, spacing: 1) {
                 Text(meal.displayName).font(.az(16, .bold)).lineLimit(1)
-                Text(detail).font(.az(14)).foregroundStyle(AZColor.muted)
+                if !detail.isEmpty { Text(detail).font(.az(14)).foregroundStyle(AZColor.muted) }
             }
             Spacer(minLength: 0)
             Text(Int(meal.kcal.rounded()).grouped).font(.az(16, .bold)).monospacedDigit()
@@ -358,7 +357,7 @@ struct EatView: View {
         )
         .contextMenu {
             Button("Log Again", systemImage: "arrow.clockwise") {
-                change { try $0.logMeal(meal.again(day: day, at: environment.logTime(), slot: meal.mealSlot)) }
+                change { _ in try environment.logMeal(meal.again(day: day, at: environment.logTime(), slot: meal.mealSlot)) }
             }
             Menu("Move To", systemImage: "arrow.right") {
                 ForEach(Meal.Slot.allCases.filter { $0 != meal.mealSlot }) { slot in
@@ -369,7 +368,7 @@ struct EatView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Log Again") {
-            change { try $0.logMeal(meal.again(day: day, at: environment.logTime(), slot: meal.mealSlot)) }
+            change { _ in try environment.logMeal(meal.again(day: day, at: environment.logTime(), slot: meal.mealSlot)) }
         }
     }
 
@@ -393,9 +392,9 @@ struct EatView: View {
                     withAnimation(.snappy(duration: 0.2)) { removed = nil }
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(AZColor.buttonInk)
             .padding(.leading, 18).padding(.trailing, 10).padding(.vertical, 10)
-            .background(AZColor.ink, in: .rect(cornerRadius: 20, style: .continuous))
+            .background(AZColor.button, in: .rect(cornerRadius: 20, style: .continuous))
             .padding(.horizontal, AZSpacing.gutter)
             .padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -577,6 +576,7 @@ private struct MealEditSheet: View {
     @State private var fat: String
     @State private var slot: Meal.Slot
     @State private var time: Date
+    @State private var hasTime: Bool
 
     init(meal: Meal, onSave: @escaping (Meal) -> Void) {
         self.meal = meal
@@ -588,6 +588,7 @@ private struct MealEditSheet: View {
         _fat = State(initialValue: Self.text(meal.fatG))
         _slot = State(initialValue: meal.mealSlot)
         _time = State(initialValue: meal.at)
+        _hasTime = State(initialValue: meal.hasTime)
     }
 
     var body: some View {
@@ -619,7 +620,14 @@ private struct MealEditSheet: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).font(.az(16, .semibold))
+                HStack {
+                    Text("Log Time").font(.az(16, .semibold))
+                    Spacer()
+                    SquareToggle(isOn: $hasTime, label: "Log Time")
+                }
+                if hasTime {
+                    DatePicker("Time", selection: $time, displayedComponents: .hourAndMinute).font(.az(16, .semibold))
+                }
                 PrimaryButton(title: "Save") { save() }
                     .disabled(edited == nil)
                     .opacity(edited == nil ? 0.4 : 1)
@@ -649,7 +657,8 @@ private struct MealEditSheet: View {
             let c = Self.number(carbs), let f = Self.number(fat)
         else { return nil }
         return MealMath.editedMeal(
-            meal, name: name, servings: factor, kcal: k, proteinG: p, carbsG: c, fatG: f, slot: slot, at: onMealDay(time))
+            meal, name: name, servings: factor, kcal: k, proteinG: p, carbsG: c, fatG: f, slot: slot,
+            at: hasTime ? onMealDay(time) : meal.at, hasTime: hasTime)
     }
 
     /// The chosen time of day on the day the food was logged for.

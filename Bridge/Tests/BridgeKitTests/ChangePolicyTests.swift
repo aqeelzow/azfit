@@ -103,4 +103,35 @@ func verdicts(_ s: WeeklySnapshot, _ autonomy: Autonomy = .standard, _ changes: 
         #expect(check(.moveSession(session: "Legs", toDay: "Someday", thisWeekOnly: false)) == .refuse)
         #expect(check(.moveSession(session: "Arms", toDay: "Friday", thisWeekOnly: false)) == .refuse)
     }
+
+    @Test func addAndRemoveFollowTheSwapsSwitchAndReorderApplies() throws {
+        let context = PlanContext(chat: try chatData())
+        func check(_ change: PlanChange, _ autonomy: Autonomy = .standard) -> Verdict {
+            ChangePolicy.check([Proposal(change)], context: context, autonomy: autonomy)[0].verdict
+        }
+        let add = PlanChange.addExercise(session: "Legs", exercise: "Calf raise", sets: 3, repMin: 10, repMax: 15, position: nil)
+        let remove = PlanChange.removeExercise(session: "Legs", exercise: "Calf raise")
+        let reorder = PlanChange.reorderExercises(session: "Legs", order: ["A", "B"])
+        #expect(check(add, .allOn) == .apply)
+        #expect(check(remove, .allOn) == .apply)
+        #expect(check(add, .askFirst) == .propose)
+        #expect(check(remove, .askFirst) == .propose)
+        #expect(check(reorder, .allOn) == .apply)
+        #expect(check(reorder, .askFirst) == .apply)
+    }
+
+    @Test func sessionExerciseChangesMustBeInRange() throws {
+        let context = PlanContext(chat: try chatData())
+        func check(_ change: PlanChange) -> Verdict {
+            ChangePolicy.check([Proposal(change)], context: context, autonomy: .allOn)[0].verdict
+        }
+        #expect(check(.addExercise(session: "Legs", exercise: "Calf raise", sets: 11, repMin: 10, repMax: 15, position: nil)) == .refuse)
+        #expect(check(.addExercise(session: "Legs", exercise: "Calf raise", sets: 3, repMin: 15, repMax: 10, position: nil)) == .refuse)
+        #expect(check(.addExercise(session: "Legs", exercise: "Calf raise", sets: 3, repMin: 10, repMax: 15, position: 0)) == .refuse)
+        #expect(check(.addExercise(session: "Arms", exercise: "Calf raise", sets: 3, repMin: 10, repMax: 15, position: nil)) == .refuse)
+        #expect(check(.removeExercise(session: "Arms", exercise: "Calf raise")) == .refuse)
+        #expect(check(.reorderExercises(session: "Arms", order: ["A", "B"])) == .refuse)
+        #expect(check(.reorderExercises(session: "Legs", order: ["A"])) == .refuse)
+        #expect(check(.reorderExercises(session: "Legs", order: ["A", "a"])) == .refuse)
+    }
 }

@@ -15,6 +15,12 @@ public enum PlanChange: Sendable, Equatable {
     case addCustomExercise(name: String, muscles: [String], equipment: String)
     /// `weeks` until the original comes back; 0 keeps the swap.
     case swapExercise(from: String, to: String, weeks: Int)
+    /// Adds an exercise to a planned session. `position` is 1-based; nil puts it at the end.
+    case addExercise(session: String, exercise: String, sets: Int, repMin: Int, repMax: Int, position: Int?)
+    /// Takes an exercise out of a planned session. Logged sets stay.
+    case removeExercise(session: String, exercise: String)
+    /// Puts a session's exercises in a new order. `order` names every exercise in the session.
+    case reorderExercises(session: String, order: [String])
     /// `thisWeekOnly` moves one session; otherwise the plan changes.
     case moveSession(session: String, toDay: String, thisWeekOnly: Bool)
     case changeVolume(muscle: String, deltaSetsPerWeek: Int)
@@ -31,6 +37,9 @@ public enum PlanChange: Sendable, Equatable {
         case .renameMeal: "rename_meal"
         case .addCustomExercise: "add_custom_exercise"
         case .swapExercise: "swap_exercise"
+        case .addExercise: "add_exercise"
+        case .removeExercise: "remove_exercise"
+        case .reorderExercises: "reorder_exercises"
         case .moveSession: "move_session"
         case .changeVolume: "change_volume"
         case .scheduleDeload: "schedule_deload"
@@ -55,7 +64,7 @@ public struct Proposal: Codable, Sendable, Equatable {
     private enum CodingKeys: String, CodingKey {
         case type, reason, evidence
         case newKcal, gramsPerKg, exercise, newLoadKg, sets, repMin, repMax, rir, name, muscles, equipment, mealId
-        case from, to, session, toDay, thisWeekOnly, muscle, deltaSetsPerWeek, startDate, weeks
+        case from, to, session, toDay, thisWeekOnly, muscle, deltaSetsPerWeek, startDate, weeks, position, order
     }
 
     public init(from decoder: any Decoder) throws {
@@ -89,6 +98,17 @@ public struct Proposal: Codable, Sendable, Equatable {
             change = .swapExercise(
                 from: try c.decode(String.self, forKey: .from), to: try c.decode(String.self, forKey: .to),
                 weeks: try c.decodeIfPresent(Int.self, forKey: .weeks) ?? 0)
+        case "add_exercise":
+            change = .addExercise(
+                session: try c.decode(String.self, forKey: .session), exercise: try c.decode(String.self, forKey: .exercise),
+                sets: try c.decode(Int.self, forKey: .sets), repMin: try c.decode(Int.self, forKey: .repMin),
+                repMax: try c.decode(Int.self, forKey: .repMax), position: try c.decodeIfPresent(Int.self, forKey: .position))
+        case "remove_exercise":
+            change = .removeExercise(
+                session: try c.decode(String.self, forKey: .session), exercise: try c.decode(String.self, forKey: .exercise))
+        case "reorder_exercises":
+            change = .reorderExercises(
+                session: try c.decode(String.self, forKey: .session), order: try c.decode([String].self, forKey: .order))
         case "move_session":
             change = .moveSession(
                 session: try c.decode(String.self, forKey: .session), toDay: try c.decode(String.self, forKey: .toDay),
@@ -135,6 +155,19 @@ public struct Proposal: Codable, Sendable, Equatable {
             try c.encode(from, forKey: .from)
             try c.encode(to, forKey: .to)
             try c.encode(weeks, forKey: .weeks)
+        case .addExercise(let session, let exercise, let sets, let repMin, let repMax, let position):
+            try c.encode(session, forKey: .session)
+            try c.encode(exercise, forKey: .exercise)
+            try c.encode(sets, forKey: .sets)
+            try c.encode(repMin, forKey: .repMin)
+            try c.encode(repMax, forKey: .repMax)
+            try c.encodeIfPresent(position, forKey: .position)
+        case .removeExercise(let session, let exercise):
+            try c.encode(session, forKey: .session)
+            try c.encode(exercise, forKey: .exercise)
+        case .reorderExercises(let session, let order):
+            try c.encode(session, forKey: .session)
+            try c.encode(order, forKey: .order)
         case .moveSession(let session, let toDay, let thisWeekOnly):
             try c.encode(session, forKey: .session)
             try c.encode(toDay, forKey: .toDay)
@@ -175,6 +208,12 @@ extension PlanChange {
                 "Swapped in \(to.lowercasedFirst)",
                 weeks == 0 ? "For \(from.lowercasedFirst) · for good" : "For \(from.lowercasedFirst) · \(Self.weeks(weeks))"
             )
+        case .addExercise(let session, let exercise, let sets, let repMin, let repMax, _):
+            ("Added \(exercise.lowercasedFirst)", "To \(session) · \(sets) x \(repMin == repMax ? "\(repMin)" : "\(repMin)-\(repMax)")")
+        case .removeExercise(let session, let exercise):
+            ("Removed \(exercise.lowercasedFirst)", "From \(session)")
+        case .reorderExercises(let session, _):
+            ("\(session) Exercises Reordered", "New order")
         case .moveSession(let session, let day, let thisWeekOnly):
             ("\(session) moved to \(day)", thisWeekOnly ? "This week only" : "From now on")
         case .changeVolume(let muscle, let delta):

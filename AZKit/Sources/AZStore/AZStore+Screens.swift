@@ -210,6 +210,7 @@ extension AZStore {
             try Workout.filter(
                 Column("day") >= monday && Column("day") <= Day.adding(6, to: monday) && Column("skipped") == false
             )
+            .filter(sql: "NOT \(Self.emptiedWorkout)")
             .fetchAll(db)
         }
         let worked = Set(workouts.filter { $0.endedAt != nil }.map(\.day))
@@ -243,6 +244,7 @@ extension AZStore {
                 Column("day") >= monday && Column("day") <= Day.adding(6, to: monday) && Column("skipped") == false
                     && Column("ended_at") != nil
             )
+            .filter(sql: "NOT \(Self.emptiedWorkout)")
             .fetchAll(db)
         }
         let done = Set(finished.compactMap(\.plannedSessionID))
@@ -481,6 +483,38 @@ extension AZStore {
             try set.update(db)
         }
     }
+
+    /// Deletes every set of one exercise in one workout (or of the whole workout when `exerciseID` is nil), as a status in
+    /// one transaction. Returns exactly the ids it changed, so a set deleted earlier isn't brought back by the undo.
+    public func discardSets(in workout: UUID, exerciseID: String? = nil) throws -> [UUID] {
+        try writer.write { db in
+            var request = LoggedSet.filter(Column("workout_id") == workout.uuidString.lowercased() && Column("discarded") == false)
+            if let exerciseID { request = request.filter(Column("exercise_id") == exerciseID) }
+            var changed: [UUID] = []
+            for var set in try request.fetchAll(db) {
+                set.discarded = true
+                try set.update(db)
+                changed.append(set.id)
+            }
+            return changed
+        }
+    }
+
+    /// Undoes `discardSets` for exactly those ids, in one transaction.
+    public func restoreSets(_ ids: [UUID]) throws {
+        try writer.write { db in
+            for id in ids {
+                guard var set = try LoggedSet.fetchOne(db, key: id.uuidString.lowercased()), set.discarded else { continue }
+                set.discarded = false
+                try set.update(db)
+            }
+        }
+    }
+
+    /// A workout whose sets were all deleted: it had some, and none are left. Not a workout that never had any.
+    static let emptiedWorkout =
+        "(EXISTS (SELECT 1 FROM logged_set s WHERE s.workout_id = workout.id AND s.discarded = 1) "
+        + "AND NOT EXISTS (SELECT 1 FROM logged_set s WHERE s.workout_id = workout.id AND s.discarded = 0))"
 
     /// This week's latest workout of a planned session that has sets, finished or not, with its sets in order.
     public func loggedWorkout(sessionID: UUID, today: String) throws -> (workout: Workout, sets: [LoggedSet])? {

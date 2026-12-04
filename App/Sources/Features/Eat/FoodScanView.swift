@@ -13,7 +13,10 @@ struct FoodScanView: View {
     @State private var view: ARView?
     @State private var center: simd_float4x4?
     @State private var radius: Float?
-    @State private var message = "Finding the table. Move slowly with the whole plate in view."
+    @State private var cue = ScanCue.finding
+    @State private var centerMark: CGPoint?
+    @State private var plateRect: CGRect?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress = 0.0
     static let plateDiameterKey = "mealPhotoPlateDiameterCm"
     @AppStorage(Self.plateDiameterKey) private var plateDiameter = 0.0
@@ -34,34 +37,14 @@ struct FoodScanView: View {
                 FoodScanPreview(view: view).ignoresSafeArea()
                     .onTapGesture(coordinateSpace: .local) { point in mark(point, in: view) }
             }
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Scan").font(.az(24, .heavy))
-                Text(message).font(.az(16))
-                if radius != nil { ProgressView(value: progress).tint(AZColor.accent) }
-                if denied, let settings = URL(string: UIApplication.openSettingsURLString) {
-                    Link("Open Settings", destination: settings)
-                }
-                if radius == nil || stopped {
-                    Button(plateDiameter > 0 ? "Photo Plate: \(plateDiameter.formatted()) cm" : "Set Plate Diameter for Photos") {
-                        diameterText = plateDiameter > 0 ? plateDiameter.formatted() : ""
-                        editingDiameter = true
-                    }
-                }
-                Button("Photo Mode", action: back)
-                if stopped && ARWorldTrackingConfiguration.isSupported {
-                    Button("Try Scan Again") { generation += 1 }
-                }
-                #if DEBUG && targetEnvironment(simulator)
-                Button("View Synthetic Result") {
-                    showingFixture = true
-                    generation += 1
-                }
-                #endif
+            markers
+            if cue == .tapCenter || cue == .tapRim || cue == .rimMiss {
+                CueSymbol(symbol: "hand.tap", motion: .pulse, size: 56, still: reduceMotion)
+                    .foregroundStyle(AZColor.accent).padding(20)
+                    .background(AZColor.card, in: .rect(cornerRadius: 20))
+                    .offset(y: -110).allowsHitTesting(false).accessibilityHidden(true)
             }
-            .foregroundStyle(AZColor.ink).padding(AZSpacing.gutter)
-            .background(AZColor.card, in: .rect(cornerRadius: 20))
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .padding(AZSpacing.gutter)
+            card
         }
         .tint(AZColor.accent)
         .alert("Plate Diameter for Photos", isPresented: $editingDiameter) {
@@ -74,6 +57,7 @@ struct FoodScanView: View {
         } message: {
             Text("Measure across the center of your usual plate, rim to rim. Div can use it as a ruler in single photos.")
         }
+        .onChange(of: cue) { _, new in AccessibilityNotification.Announcement(new.title).post() }
         .task(id: generation) { await run() }
         .onDisappear {
             view?.session.pause()
@@ -86,6 +70,107 @@ struct FoodScanView: View {
         return value
     }
 
+    private var markers: some View {
+        ZStack {
+            if let plateRect {
+                Brackets().stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .frame(width: plateRect.width, height: plateRect.height)
+                    .position(x: plateRect.midX, y: plateRect.midY)
+            }
+            if let centerMark {
+                Crosshair().stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .frame(width: 28, height: 28)
+                    .position(centerMark)
+            }
+        }
+        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 14) {
+                Group {
+                    if cue == .measuring {
+                        ProgressView()
+                    } else {
+                        CueSymbol(symbol: cue.symbol, motion: cue.motion, size: 34, still: reduceMotion)
+                    }
+                }
+                .foregroundStyle(AZColor.accent).frame(width: 44, height: 44)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(cue.title).font(.az(19, .heavy))
+                    if let detail = cue.detail { Text(detail).font(.az(13)).foregroundStyle(AZColor.muted) }
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(cue.title)
+            .accessibilityValue(cue.detail ?? "")
+            if radius != nil && !stopped && cue != .measuring { ProgressView(value: progress).tint(AZColor.accent) }
+            if denied, let settings = URL(string: UIApplication.openSettingsURLString) {
+                Link("Open Settings", destination: settings).font(.az(13, .semibold))
+            }
+            HStack(spacing: 8) {
+                pill("Photo Mode", back)
+                if radius == nil || stopped {
+                    pill(plateDiameter > 0 ? "Plate: \(plateDiameter.formatted()) cm" : "Plate Diameter") {
+                        diameterText = plateDiameter > 0 ? plateDiameter.formatted() : ""
+                        editingDiameter = true
+                    }
+                }
+                if stopped && ARWorldTrackingConfiguration.isSupported {
+                    pill("Try Scan Again") { generation += 1 }
+                }
+                #if DEBUG && targetEnvironment(simulator)
+                pill("Synthetic") {
+                    showingFixture = true
+                    generation += 1
+                }
+                #endif
+            }
+        }
+        .foregroundStyle(AZColor.ink).padding(16)
+        .background(AZColor.card, in: .rect(cornerRadius: 20))
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .padding(AZSpacing.gutter)
+    }
+
+    private func pill(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).font(.az(13, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                .padding(.horizontal, 12).frame(height: 34)
+                .background(AZColor.fill, in: .capsule)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// Projects the tapped centre and the plate's bounding box onto the screen. Hidden if projection fails.
+    private func updateMarkers(_ view: ARView) {
+        var mark: CGPoint?
+        var rect: CGRect?
+        if let center {
+            let origin = center.columns.3
+            mark = view.project(SIMD3(origin.x, origin.y, origin.z))
+            if let radius {
+                let points = [SIMD2<Float>(radius, radius), SIMD2(-radius, radius), SIMD2(radius, -radius), SIMD2(-radius, -radius)]
+                    .compactMap { corner -> CGPoint? in
+                        let w = center * SIMD4(corner.x, 0, corner.y, 1)
+                        return view.project(SIMD3(w.x, w.y, w.z))
+                    }
+                if points.count == 4 {
+                    let xs = points.map(\.x)
+                    let ys = points.map(\.y)
+                    rect = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+                }
+            }
+        }
+        withAnimation(.linear(duration: 0.15)) {
+            centerMark = mark
+            plateRect = rect
+        }
+    }
+
     private func mark(_ point: CGPoint, in view: ARView) {
         guard !stopped, radius == nil, let hit = view.raycast(from: point, allowing: .existingPlaneGeometry, alignment: .horizontal).first
         else { return }
@@ -93,14 +178,14 @@ struct FoodScanView: View {
             let local = center.inverse * hit.worldTransform.columns.3
             let r = hypot(local.x, local.z)
             guard abs(local.y) < 0.015, (0.065...0.19).contains(r) else {
-                message = "Tap the exposed rim of the same flat plate."
+                cue = .rimMiss
                 return
             }
             radius = r
-            message = "Plate marked. Pan slowly around it for about 5 seconds, keeping the whole plate in view."
+            cue = .panning
         } else {
             center = hit.worldTransform
-            message = "Tap the exposed rim. Use Photo Mode for bowls, liquids or clear containers."
+            cue = .tapRim
         }
     }
 
@@ -110,10 +195,13 @@ struct FoodScanView: View {
         stopped = false
         denied = false
         progress = 0
+        centerMark = nil
+        plateRect = nil
+        cue = .finding
         #if DEBUG && targetEnvironment(simulator)
         if showingFixture {
             showingFixture = false
-            message = "Measuring a synthetic test plate."
+            cue = .measuring
             if let volume = await ScanPixels.fixture(), !Task.isCancelled {
                 finish(Data(), volume)
             }
@@ -121,17 +209,17 @@ struct FoodScanView: View {
         }
         #endif
         guard ARWorldTrackingConfiguration.isSupported else {
-            message = "Food scanning needs a real iPhone with world tracking. Choose Photo Mode to use a library image."
+            cue = .problem("Scan Not Available", "Food scanning needs an iPhone with world tracking. Use Photo Mode.")
             return
         }
         guard await AVCaptureDevice.requestAccess(for: .video), !Task.isCancelled else {
             denied = true
-            message = "Allow camera access in Settings to scan a plate."
+            cue = .problem("Camera Access Off", "Allow camera access in Settings to scan a plate.")
             return
         }
         // LiDAR phones measure depth directly. The others need the on-device depth model.
         guard ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) || ScanPixels.modelReady else {
-            message = "The depth model couldn’t load on this iPhone. Use Photo Mode."
+            cue = .problem("Depth Model Missing", "The depth model couldn’t load on this iPhone. Use Photo Mode.")
             return
         }
         let preview = ARView(frame: .zero, cameraMode: .ar, automaticallyConfigureSession: false)
@@ -156,29 +244,27 @@ struct FoodScanView: View {
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             if Date().timeIntervalSince(sweepStart ?? started) > (sweepStart == nil ? 60 : 20) { break }
+            updateMarkers(preview)
             guard let frame = preview.session.currentFrame else { continue }
             guard case .normal = frame.camera.trackingState else {
                 if !frames.isEmpty {
                     frames.removeAll()
                     stopped = true
-                    message = "Tracking was lost. Try again with more light, or choose Photo Mode."
+                    cue = .problem("Tracking Lost", "Try again with more light, or use Photo Mode.")
                     return
                 }
-                message = "Tracking is limited. Move slowly and keep the table in view."
+                cue = .limited
                 continue
             }
             if let light = frame.lightEstimate, light.ambientIntensity < 220 {
-                message = "Add more light to the plate."
+                cue = .light
                 continue
             }
             guard let center else {
                 let plane = preview.raycast(
                     from: CGPoint(x: preview.bounds.midX, y: preview.bounds.midY), allowing: .existingPlaneGeometry, alignment: .horizontal
                 ).first
-                message =
-                    plane == nil
-                    ? "Finding the table. Move slowly with the whole plate in view."
-                    : "Flat plate only. Tap its center, then its exposed rim."
+                cue = plane == nil ? .finding : .tapCenter
                 continue
             }
             guard let radius, frame.timestamp - previousTimestamp >= 0.3 else { continue }
@@ -188,12 +274,12 @@ struct FoodScanView: View {
             let position = SIMD2(t.x, t.z)
             let elevation = atan2(t.y, hypot(t.x, t.z)) * 180 / .pi
             guard (20...70).contains(elevation) else {
-                message = "Hold the phone about 30 to 45 degrees above the plate."
+                cue = elevation < 20 ? .higher : .lower
                 continue
             }
             let bearing = positions.first.map { FoodOrbit.angle(from: $0, to: position) } ?? 0
             if let last = positions.last, simd_distance(last, position) > 0.15 {
-                message = "Moving too fast. Return toward the last view."
+                cue = .tooFast
                 continue
             }
             // Frames are picked by angle around the plate, about every 5 degrees.
@@ -210,7 +296,7 @@ struct FoodScanView: View {
                     return p.z < -0.15 && x > 4 && y > 4 && x < Float(size.width) - 4 && y < Float(size.height) - 4
                 })
             else {
-                message = "Step back until the whole plate is in view."
+                cue = .stepBack
                 continue
             }
             guard let sample = await ScanPixels.copy(frame, transform: transform, previousScore: best), !Task.isCancelled else { continue }
@@ -224,20 +310,115 @@ struct FoodScanView: View {
             }
             let span = (bearings.max() ?? 0) - (bearings.min() ?? 0)
             progress = min(Double(span / 65), Double(frames.count) / 8, 1)
-            message = "Keep panning slowly around the plate. Keep the plate still."
+            cue = .panning
             if frames.count >= 14 || (frames.count >= 8 && span >= 65) { break }
         }
         preview.session.pause()
         guard !Task.isCancelled else { return }
-        message = "Measuring the food from every view."
-        if let radius, let jpeg,
-            let volume = await ScanPixels.measure(frames, radius: radius), !Task.isCancelled
-        {
+        cue = .measuring
+        var result: Result<MealVolume, FoodDepthFusion.Rejection>?
+        if let radius { result = await ScanPixels.measure(frames, radius: radius) }
+        guard !Task.isCancelled else { return }
+        if let jpeg, case .success(let volume) = result {
             finish(jpeg, volume)
         } else {
             stopped = true
-            message = "Couldn’t measure the food reliably. Use Photo Mode or weigh the food on a kitchen scale."
+            let why =
+                if case .failure(let rejection) = result { ScanPixels.hint(rejection, frames: frames.count) } else {
+                    "No clear photo was kept."
+                }
+            cue = .problem("Couldn’t Measure the Food", why)
         }
+    }
+}
+
+/// What the scan card shows: a big symbol and a few words. Details only where words add something.
+private enum ScanCue: Equatable {
+    case finding, tapCenter, tapRim, rimMiss, panning, tooFast, higher, lower, stepBack, light, limited, measuring
+    case problem(String, String)
+
+    enum Motion { case pulse, wiggle, rotate }
+
+    var symbol: String {
+        switch self {
+        case .finding: "iphone.gen3.motion"
+        case .tapCenter, .tapRim, .rimMiss: "hand.tap"
+        case .panning: "arrow.trianglehead.counterclockwise.rotate.90"
+        case .tooFast: "tortoise"
+        case .higher: "arrow.up.to.line"
+        case .lower: "arrow.down.to.line"
+        case .stepBack: "arrow.down.right.and.arrow.up.left"
+        case .light: "lightbulb"
+        case .limited: "viewfinder"
+        case .measuring: "hourglass"
+        case .problem: "exclamationmark.triangle"
+        }
+    }
+
+    var motion: Motion {
+        switch self {
+        case .finding, .limited, .tooFast: .wiggle
+        case .panning: .rotate
+        default: .pulse
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .finding: "Move Slowly Over the Table"
+        case .tapCenter: "Tap the Middle of the Plate"
+        case .tapRim, .rimMiss: "Tap the Edge of the Plate"
+        case .panning: "Walk Slowly Around the Plate"
+        case .tooFast: "Slow Down"
+        case .higher: "Hold the Phone Higher"
+        case .lower: "Tilt the Phone Down"
+        case .stepBack: "Step Back"
+        case .light: "More Light"
+        case .limited: "Move Slowly"
+        case .measuring: "Measuring"
+        case .problem(let title, _): title
+        }
+    }
+
+    var detail: String? {
+        switch self {
+        case .tapCenter: "Flat plates only."
+        case .tapRim: "Bowls and liquids need Photo Mode."
+        case .rimMiss: "Tap the exposed rim of the same flat plate."
+        case .tooFast: "Return toward the last view."
+        case .higher, .lower: "Aim 30 to 45 degrees above the plate."
+        case .stepBack: "Keep the whole plate in view."
+        case .limited: "Keep the table in view."
+        case .problem(_, let detail): detail
+        default: nil
+        }
+    }
+}
+
+private struct CueSymbol: View {
+    let symbol: String
+    let motion: ScanCue.Motion
+    let size: CGFloat
+    let still: Bool
+
+    var body: some View {
+        let image = Image(systemName: symbol).font(.system(size: size, weight: .semibold))
+        switch motion {
+        case .pulse: image.symbolEffect(.pulse, options: .repeating, isActive: !still)
+        case .wiggle: image.symbolEffect(.wiggle, options: .repeating, isActive: !still)
+        case .rotate: image.symbolEffect(.rotate, options: .repeating, isActive: !still)
+        }
+    }
+}
+
+private nonisolated struct Crosshair: Shape {
+    func path(in rect: CGRect) -> Path {
+        var p = Path()
+        p.move(to: CGPoint(x: rect.midX, y: rect.minY))
+        p.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+        p.move(to: CGPoint(x: rect.minX, y: rect.midY))
+        p.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+        return p
     }
 }
 
@@ -279,8 +460,21 @@ private nonisolated enum ScanPixels {
 
     static var modelReady: Bool { FoodDepthModel.isAvailable }
 
-    @concurrent static func measure(_ frames: [FoodScanFrame], radius: Float) async -> MealVolume? {
-        FoodHeightMap.measure(frames: frames, radius: radius)
+    @concurrent static func measure(_ frames: [FoodScanFrame], radius: Float) async -> Result<MealVolume, FoodDepthFusion.Rejection> {
+        FoodDepthFusion.evaluate(frames, radius: radius)
+    }
+
+    /// Why a scan gave no result, and what to do differently next time.
+    static func hint(_ rejection: FoodDepthFusion.Rejection, frames: Int) -> String {
+        switch rejection {
+        case .frameContract: "Only \(frames) views were kept. Pan more slowly around the plate."
+        case .coverage: "Not enough movement around the plate. Walk the phone further around it, about a quarter turn."
+        case .alignment: "Couldn't line the views up with the table. Use a plain, flat table with space around the plate."
+        case .floor: "Couldn't find the bare plate under the food. Leave a ring of plate showing around the food."
+        case .unseen: "Part of the plate was never seen. Keep the whole plate in view while you pan."
+        case .volume: "The views disagreed too much to give a range."
+        case .cancelled: "The scan stopped."
+        }
     }
 
     @concurrent static func copy(_ frame: ARFrame, transform: simd_float4x4, previousScore: Float) async -> Sample? {

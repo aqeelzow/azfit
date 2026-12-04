@@ -142,6 +142,12 @@ extension AZStore {
             try records.map { try row(db, table: R.databaseTableName, id: $0.id.uuidString.lowercased()) }
         }
 
+        func sessions(named name: String) throws -> [PlannedSession] {
+            let found = try PlannedSession.fetchAll(db).filter { $0.name.lowercased() == name.lowercased() }
+            guard !found.isEmpty else { throw ChangeError.notAllowed("\(name) isn't in the plan.") }
+            return found
+        }
+
         switch change {
         case .setLoad(let exercise, let newLoadKg):
             let rows = try PlannedExercise.filter(Column("exercise_id") == exerciseID(exercise)).fetchAll(db)
@@ -220,6 +226,79 @@ extension AZStore {
                 row.loadKg = nil
                 row.hitTopOfRangeSessions = 0
                 try row.update(db)
+            }
+            return undo
+
+        case .addExercise(let session, let exercise, let sets, let repMin, let repMax, let position):
+            guard (1...10).contains(sets), (1...30).contains(repMin), (1...30).contains(repMax), repMin <= repMax else {
+                throw ChangeError.notAllowed("\(sets) x \(repMin)-\(repMax) is outside 1 to 10 sets and 1 to 30 reps.")
+            }
+            guard let added = library.exercise(named: exercise) else {
+                throw ChangeError.notAllowed("\(exercise) isn't in the exercise library yet.")
+            }
+            let sessions = try sessions(named: session)
+            var undo: [SyncRow] = []
+            var plans: [(session: PlannedSession, rows: [PlannedExercise])] = []
+            for s in sessions {
+                let rows = try PlannedExercise.filter(Column("session_id") == s.id.uuidString.lowercased()).order(Column("position"))
+                    .fetchAll(db)
+                if rows.contains(where: { $0.exerciseID == added.id }) {
+                    throw ChangeError.notAllowed("\(exercise) is already in \(s.name).")
+                }
+                plans.append((s, rows))
+            }
+            for (s, rows) in plans {
+                let index = min(max((position ?? rows.count + 1) - 1, 0), rows.count)
+                let new = PlannedExercise(
+                    sessionID: s.id, exerciseID: added.id, position: index, sets: sets, repMin: repMin, repMax: repMax)
+                undo.append(try Self.row(db, table: PlannedExercise.databaseTableName, id: new.id.uuidString.lowercased()))
+                var next = rows
+                next.insert(new, at: index)
+                undo += try before(next.enumerated().filter { $0.element.id != new.id && $0.element.position != $0.offset }.map(\.element))
+                try new.insert(db)
+                for (i, var row) in next.enumerated() where row.id != new.id && row.position != i {
+                    row.position = i
+                    try row.update(db)
+                }
+            }
+            return undo
+
+        case .removeExercise(let session, let exercise):
+            let target = library.exercise(named: exercise)?.id ?? exercise.lowercased()
+            var undo: [SyncRow] = []
+            for s in try sessions(named: session) {
+                let rows = try PlannedExercise.filter(Column("session_id") == s.id.uuidString.lowercased()).order(Column("position"))
+                    .fetchAll(db)
+                guard let gone = rows.first(where: { $0.exerciseID == target }) ?? rows.first(where: { $0.swappedFromID == target })
+                else { throw ChangeError.notAllowed("\(exercise) isn't in \(s.name).") }
+                guard rows.count > 1 else { throw ChangeError.notAllowed("\(s.name) needs at least one exercise.") }
+                undo += try before(rows)
+                try gone.delete(db)
+                for (i, var row) in rows.filter({ $0.id != gone.id }).enumerated() where row.position != i {
+                    row.position = i
+                    try row.update(db)
+                }
+            }
+            return undo
+
+        case .reorderExercises(let session, let order):
+            let ids = order.map { exerciseID($0) }
+            var undo: [SyncRow] = []
+            var plans: [(rows: [PlannedExercise], ids: [String])] = []
+            for s in try sessions(named: session) {
+                let rows = try PlannedExercise.filter(Column("session_id") == s.id.uuidString.lowercased()).order(Column("position"))
+                    .fetchAll(db)
+                guard ids.count == rows.count, Set(ids) == Set(rows.map(\.exerciseID)) else {
+                    throw ChangeError.notAllowed("The new order has to list each of the \(rows.count) exercises in \(s.name) once.")
+                }
+                plans.append((rows, ids))
+            }
+            for (rows, ids) in plans {
+                undo += try before(rows)
+                for var row in rows {
+                    row.position = ids.firstIndex(of: row.exerciseID) ?? row.position
+                    try row.update(db)
+                }
             }
             return undo
 

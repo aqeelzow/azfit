@@ -269,6 +269,11 @@ enum Schema {
             // Time spent paused, kept with the workout so its length can be shown on any device.
             try db.execute(sql: "ALTER TABLE workout ADD COLUMN paused_seconds REAL")
         }
+        // Whether a food has a logged time (D-052). 1 for every food so far. `at` stays for ordering and sync. The sync
+        // triggers fire on any column.
+        migrator.registerMigration("v13 meal has time") { db in
+            try db.execute(sql: "ALTER TABLE meal ADD COLUMN has_time INTEGER NOT NULL DEFAULT 1")
+        }
         return migrator
     }
 

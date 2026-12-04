@@ -67,7 +67,7 @@ public enum MealMath {
     /// name is empty or a number is negative or past what one meal could be.
     public static func editedMeal(
         _ meal: Meal, name: String, servings: Double, kcal: Double, proteinG: Double, carbsG: Double, fatG: Double, slot: Meal.Slot,
-        at: Date
+        at: Date, hasTime: Bool? = nil
     ) -> Meal? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, servings > 0, servings <= 50, kcal <= maxTypedKcal, [kcal, proteinG, carbsG, fatG].allSatisfy({ $0 >= 0 })
@@ -78,6 +78,7 @@ public enum MealMath {
         result.name = name
         result.slot = slot
         result.at = at
+        if let hasTime { result.hasTime = hasTime }
         result.kcal = kcal
         result.proteinG = proteinG
         result.carbsG = carbsG

@@ -143,8 +143,12 @@ extension AZStore {
         guard let row = try Row.fetchOne(db, sql: "SELECT * FROM \(table) WHERE id = ?", arguments: [id]) else {
             return SyncRow(table: table, id: id, columns: nil)
         }
-        // An unset reps-left target isn't sent, so a peer on a build from before the column keeps working until one is set.
-        let names = row.columnNames.filter { !(table == "planned_exercise" && $0 == "target_rir" && row[$0] as DatabaseValue == .null) }
+        // An unset reps-left target and a food with a time (the default) aren't sent, so a peer on a build from before
+        // those columns keeps working until one is set.
+        let names = row.columnNames.filter {
+            !(table == "planned_exercise" && $0 == "target_rir" && row[$0] as DatabaseValue == .null)
+                && !(table == "meal" && $0 == "has_time" && row[$0] as DatabaseValue == 1.databaseValue)
+        }
         return SyncRow(table: table, id: id, columns: names.map { SyncColumn($0, SyncValue(row[$0] as DatabaseValue)) })
     }
 
@@ -164,6 +168,10 @@ extension AZStore {
             // A row without the target is a row with none (an Undo to before one was set sends it that way).
             if row.table == "planned_exercise", known.contains("target_rir"), !all.contains(where: { $0.name == "target_rir" }) {
                 all.append(SyncColumn("target_rir", .null))
+            }
+            // Likewise a meal without it has a time (a row from before the column, or an Undo back to a timed food).
+            if row.table == "meal", known.contains("has_time"), !all.contains(where: { $0.name == "has_time" }) {
+                all.append(SyncColumn("has_time", .integer(1)))
             }
             let names = all.map { $0.name }
             let marks = Array(repeating: "?", count: names.count).joined(separator: ", ")
