@@ -35,9 +35,43 @@ public enum FoodDepthFusion {
         return nil
     }
 
+    /// What `evaluate` saw on the way, for tuning from a saved scan. Filled as far as the run got.
+    public struct Diagnostics: Sendable {
+        public var frameCount = 0
+        public var metric = false
+        /// Largest horizontal distance between two camera positions, in metres.
+        public var reach: Float = 0
+        /// Frames aligned to the table (all of them with LiDAR).
+        public var aligned = 0
+        /// Frames left after the floor refit (the ones that were fused).
+        public var refit = 0
+        public var floorHeight: Float?
+        public var unseen: Double?
+        public var ml: Double?
+        public var sigma: Double?
+        public var half: Double?
+        public var rejection: Rejection?
+        public init() {}
+    }
+
     public static func evaluate(_ frames: [FoodScanFrame], radius: Float) -> Result<MealVolume, Rejection> {
+        var diagnostics = Diagnostics()
+        return evaluate(frames, radius: radius, diagnostics: &diagnostics)
+    }
+
+    public static func evaluate(
+        _ frames: [FoodScanFrame], radius: Float, diagnostics: inout Diagnostics
+    ) -> Result<MealVolume, Rejection> {
+        let result = run(frames, radius: radius, diagnostics: &diagnostics)
+        if case .failure(let rejection) = result { diagnostics.rejection = rejection }
+        return result
+    }
+
+    private static func run(_ frames: [FoodScanFrame], radius: Float, diagnostics: inout Diagnostics) -> Result<MealVolume, Rejection> {
+        diagnostics.frameCount = frames.count
         guard let first = frames.first, (0.065...0.19).contains(radius) else { return .failure(.frameContract) }
         let metric = !first.depth.isEmpty
+        diagnostics.metric = metric
         let pixels = first.width * first.height
         guard (metric ? 3 : 6)...16 ~= frames.count,
             frames.allSatisfy({
@@ -51,6 +85,7 @@ public enum FoodDepthFusion {
         for a in views {
             for b in views { reach = max(reach, hypot(a.origin.x - b.origin.x, a.origin.z - b.origin.z)) }
         }
+        diagnostics.reach = reach
         guard reach >= (metric ? 0.065 : 0.15), views.allSatisfy({ $0.origin.y > 0.1 }) else { return .failure(.coverage) }
 
         var plane: [Mapping?] = Array(repeating: nil, count: views.count)
@@ -61,6 +96,7 @@ public enum FoodDepthFusion {
             }
         }
         let usable = views.indices.filter { metric || plane[$0] != nil }
+        diagnostics.aligned = usable.count
         guard usable.count >= (metric ? 3 : 6) else { return .failure(.alignment) }
 
         var maps = [CellMap]()
@@ -71,6 +107,8 @@ public enum FoodDepthFusion {
         let minimum = metric ? 2 : 3
         var fused = fuse(maps, Array(maps.indices), minimum: minimum)
         guard var floor = Floor(fused, radius: radius) else { return .failure(.floor) }
+        diagnostics.floorHeight = floor.base
+        diagnostics.refit = maps.count
 
         if !metric {
             // Second pass: refit each frame with the bare floor around the food as extra known depth.
@@ -83,10 +121,12 @@ public enum FoodDepthFusion {
                 else { continue }
                 maps.append(CellMap(views[i], frames[i], refit, radius: radius))
             }
+            diagnostics.refit = maps.count
             guard maps.count >= 6 else { return .failure(.alignment) }
             fused = fuse(maps, Array(maps.indices), minimum: minimum)
             guard let again = Floor(fused, radius: radius) else { return .failure(.floor) }
             floor = again
+            diagnostics.floorHeight = again.base
         }
         // Drop what disagrees with the consensus by more than a centimetre (a glossy patch the model got wrong), so
         // one bad frame cannot sway the frames left out in the range below.
@@ -97,6 +137,8 @@ public enum FoodDepthFusion {
         }
         fused = fuse(maps, Array(maps.indices), minimum: minimum)
         guard let whole = floor.volume(fused, radius: radius) else { return .failure(.volume) }
+        diagnostics.ml = whole.ml
+        diagnostics.unseen = whole.unseen
         guard whole.unseen <= 0.2 else { return .failure(.unseen) }
 
         var rng = Lcg(state: 0x5EED)
@@ -119,6 +161,8 @@ public enum FoodDepthFusion {
             ? sqrt(scale * resampled.map { ($0 - mean) * ($0 - mean) }.reduce(0, +) / Double(resampled.count - 1)) : whole.ml
         let trust = metric ? depthUncertainty : modelUncertainty
         let half = (pow(2 * sigma, 2) + pow(trust * whole.ml, 2)).squareRoot() + whole.unseen * whole.ml
+        diagnostics.sigma = sigma
+        diagnostics.half = half
         guard whole.ml >= 15, half <= 0.8 * whole.ml else { return .failure(.volume) }
         return .success(MealVolume(lowMl: whole.ml - half, highMl: whole.ml + half, foodAreaCm2: whole.areaCm2))
     }

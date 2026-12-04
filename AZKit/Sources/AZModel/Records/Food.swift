@@ -254,7 +254,10 @@ public struct Food: Codable, Sendable, Hashable, Identifiable {
         return Meal(
             day: day, at: at, name: name, kcal: n.kcal.rounded(), proteinG: round(n.proteinG), carbsG: round(n.carbsG),
             fatG: round(n.fatG), source: barcode == nil ? .typed : .barcode, barcode: barcode, slot: slot,
-            micros: micros.isEmpty ? nil : micros)
+            micros: micros.isEmpty ? nil : micros,
+            brand: brand.flatMap {
+                $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0.trimmingCharacters(in: .whitespacesAndNewlines)
+            })
     }
 
     /// 150, 1.5
@@ -276,10 +279,12 @@ public struct CustomFood: Codable, Sendable, Equatable, Identifiable {
     public var fatG: Double
     public var barcode: String?
     public var createdAt: Date
+    /// Micronutrients per serving, keyed by `Micronutrient.rawValue`. Nil when none were typed.
+    public var micros: [String: Double]?
 
     public init(
         id: UUID = UUID(), name: String, brand: String? = nil, servingLabel: String, kcal: Double, proteinG: Double,
-        carbsG: Double, fatG: Double, barcode: String? = nil, createdAt: Date = .now
+        carbsG: Double, fatG: Double, barcode: String? = nil, createdAt: Date = .now, micros: [String: Double]? = nil
     ) {
         self.id = id
         self.name = name
@@ -291,12 +296,31 @@ public struct CustomFood: Codable, Sendable, Equatable, Identifiable {
         self.fatG = fatG
         self.barcode = barcode
         self.createdAt = createdAt
+        self.micros = micros
+    }
+
+    /// Older peers don't send `micros`: a food from one has none.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        brand = try c.decodeIfPresent(String.self, forKey: .brand)
+        servingLabel = try c.decode(String.self, forKey: .servingLabel)
+        kcal = try c.decode(Double.self, forKey: .kcal)
+        proteinG = try c.decode(Double.self, forKey: .proteinG)
+        carbsG = try c.decode(Double.self, forKey: .carbsG)
+        fatG = try c.decode(Double.self, forKey: .fatG)
+        barcode = try c.decodeIfPresent(String.self, forKey: .barcode)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        micros = try c.decodeIfPresent([String: Double].self, forKey: .micros)
     }
 
     public var food: Food {
         Food(
             id: "custom:\(id.uuidString.lowercased())", name: name, brand: brand, barcode: barcode,
-            serving: .init(label: servingLabel, nutrients: .init(kcal: kcal, proteinG: proteinG, carbsG: carbsG, fatG: fatG)),
+            serving: .init(
+                label: servingLabel,
+                nutrients: .init(kcal: kcal, proteinG: proteinG, carbsG: carbsG, fatG: fatG, micros: micros ?? [:])),
             origin: .custom)
     }
 }

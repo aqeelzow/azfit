@@ -316,12 +316,14 @@ public struct Meal: Codable, Sendable, Equatable, Identifiable {
     /// Whether the person logged a time of day for it (D-052). When false, `at` still orders the day and syncs, but it
     /// is a stand-in: nothing shows it, and Div is never told it.
     public var hasTime: Bool
+    /// The food's brand when it came from the database, a barcode or the person's own foods. Nil otherwise.
+    public var brand: String?
 
     public init(
         id: UUID = UUID(), day: String, at: Date = .now, name: String, kcal: Double, kcalLow: Double? = nil,
         kcalHigh: Double? = nil, proteinG: Double, carbsG: Double, fatG: Double, source: Source, barcode: String? = nil,
         isFavorite: Bool = false, removed: Bool = false, slot: Slot? = nil,
-        micros: [String: Double]? = nil, hasTime: Bool = true
+        micros: [String: Double]? = nil, hasTime: Bool = true, brand: String? = nil
     ) {
         self.id = id
         self.day = day
@@ -340,6 +342,7 @@ public struct Meal: Codable, Sendable, Equatable, Identifiable {
         self.slot = slot
         self.micros = micros
         self.hasTime = hasTime
+        self.brand = brand
     }
 
     /// Older peers don't send `hasTime`: a food from one has a time.
@@ -362,6 +365,7 @@ public struct Meal: Codable, Sendable, Equatable, Identifiable {
         slot = try c.decodeIfPresent(Slot.self, forKey: .slot)
         micros = try c.decodeIfPresent([String: Double].self, forKey: .micros)
         hasTime = try c.decodeIfPresent(Bool.self, forKey: .hasTime) ?? true
+        brand = try c.decodeIfPresent(String.self, forKey: .brand)
     }
 }
 
@@ -398,14 +402,15 @@ extension Meal {
     public func again(day: String, at: Date = .now, slot: Slot? = nil) -> Meal {
         Meal(
             day: day, at: at, name: name, kcal: kcal, kcalLow: kcalLow, kcalHigh: kcalHigh, proteinG: proteinG, carbsG: carbsG,
-            fatG: fatG, source: .favorite, slot: slot ?? .at(at), micros: micros)
+            fatG: fatG, source: .favorite, slot: slot ?? .at(at), micros: micros, brand: brand)
     }
 
-    /// The row's second line: the time (only when one was logged) and a photo estimate's margin, joined by " · ".
-    /// Empty when there is neither, so no stray separator.
+    /// The row's second line: the time (only when one was logged), the brand and a photo estimate's margin, joined by
+    /// " · ". Empty when there is none, so no stray separator.
     public func detail(time: (Date) -> String) -> String {
         var parts: [String] = []
         if hasTime { parts.append(time(at)) }
+        if let brand, !brand.isEmpty { parts.append(brand) }
         if let kcalLow, let kcalHigh, kcal > 0 {
             parts.append("estimate ±\(Int(((kcalHigh - kcalLow) / 2 / kcal * 100).rounded()))%")
         }

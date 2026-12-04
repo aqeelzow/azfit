@@ -14,8 +14,7 @@ struct FoodScanView: View {
     @State private var center: simd_float4x4?
     @State private var radius: Float?
     @State private var cue = ScanCue.finding
-    @State private var centerMark: CGPoint?
-    @State private var plateRect: CGRect?
+    @State private var overlay: MarkerOverlay?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var progress = 0.0
     static let plateDiameterKey = "mealPhotoPlateDiameterCm"
@@ -37,14 +36,17 @@ struct FoodScanView: View {
                 FoodScanPreview(view: view).ignoresSafeArea()
                     .onTapGesture(coordinateSpace: .local) { point in mark(point, in: view) }
             }
-            markers
+            VStack(spacing: 0) {
+                cueView.padding(.top, 20).padding(.horizontal, AZSpacing.gutter)
+                Spacer(minLength: 0)
+            }
             if cue == .tapCenter || cue == .tapRim || cue == .rimMiss {
                 CueSymbol(symbol: "hand.tap", motion: .pulse, size: 56, still: reduceMotion)
                     .foregroundStyle(AZColor.accent).padding(20)
                     .background(AZColor.card, in: .rect(cornerRadius: 20))
-                    .offset(y: -110).allowsHitTesting(false).accessibilityHidden(true)
+                    .offset(y: -40).allowsHitTesting(false).accessibilityHidden(true)
             }
-            card
+            actions
         }
         .tint(AZColor.accent)
         .alert("Plate Diameter for Photos", isPresented: $editingDiameter) {
@@ -60,6 +62,7 @@ struct FoodScanView: View {
         .onChange(of: cue) { _, new in AccessibilityNotification.Announcement(new.title).post() }
         .task(id: generation) { await run() }
         .onDisappear {
+            overlay?.stop()
             view?.session.pause()
             view = nil
         }
@@ -70,46 +73,36 @@ struct FoodScanView: View {
         return value
     }
 
-    private var markers: some View {
-        ZStack {
-            if let plateRect {
-                Brackets().stroke(.white.opacity(0.9), style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .frame(width: plateRect.width, height: plateRect.height)
-                    .position(x: plateRect.midX, y: plateRect.midY)
+    /// The cue sits on the camera view, above the plate area, so it reads at a glance.
+    private var cueView: some View {
+        VStack(spacing: 8) {
+            if cue == .measuring {
+                ProgressView().controlSize(.large).tint(.white).frame(height: 44)
+            } else {
+                CueSymbol(symbol: cue.symbol, motion: cue.motion, size: 44, still: reduceMotion)
             }
-            if let centerMark {
-                Crosshair().stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                    .shadow(color: .black.opacity(0.5), radius: 2)
-                    .frame(width: 28, height: 28)
-                    .position(centerMark)
+            Text(cue.title).font(.az(23, .heavy)).multilineTextAlignment(.center).lineLimit(2)
+            if let detail = cue.detail {
+                Text(detail).font(.az(15)).multilineTextAlignment(.center).opacity(0.8)
+            }
+            if radius != nil && !stopped && cue != .measuring {
+                ProgressView(value: progress).tint(.white).scaleEffect(x: 1, y: 1.5).frame(width: 220)
             }
         }
-        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 22).padding(.vertical, 16)
+        .background(AZColor.Camera.card, in: .rect(cornerRadius: 24))
+        .shadow(color: .black.opacity(0.35), radius: 10, y: 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(cue.title)
+        .accessibilityValue(cue.detail ?? "")
+        .allowsHitTesting(false)
     }
 
-    private var card: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
-                Group {
-                    if cue == .measuring {
-                        ProgressView()
-                    } else {
-                        CueSymbol(symbol: cue.symbol, motion: cue.motion, size: 34, still: reduceMotion)
-                    }
-                }
-                .foregroundStyle(AZColor.accent).frame(width: 44, height: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(cue.title).font(.az(19, .heavy))
-                    if let detail = cue.detail { Text(detail).font(.az(13)).foregroundStyle(AZColor.muted) }
-                }
-                Spacer(minLength: 0)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(cue.title)
-            .accessibilityValue(cue.detail ?? "")
-            if radius != nil && !stopped && cue != .measuring { ProgressView(value: progress).tint(AZColor.accent) }
+    private var actions: some View {
+        VStack(spacing: 10) {
             if denied, let settings = URL(string: UIApplication.openSettingsURLString) {
-                Link("Open Settings", destination: settings).font(.az(13, .semibold))
+                Link("Open Settings", destination: settings).font(.az(13, .semibold)).foregroundStyle(.white)
             }
             HStack(spacing: 8) {
                 pill("Photo Mode", back)
@@ -130,8 +123,6 @@ struct FoodScanView: View {
                 #endif
             }
         }
-        .foregroundStyle(AZColor.ink).padding(16)
-        .background(AZColor.card, in: .rect(cornerRadius: 20))
         .frame(maxHeight: .infinity, alignment: .bottom)
         .padding(AZSpacing.gutter)
     }
@@ -140,35 +131,9 @@ struct FoodScanView: View {
         Button(action: action) {
             Text(title).font(.az(13, .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 .padding(.horizontal, 12).frame(height: 34)
-                .background(AZColor.fill, in: .capsule)
+                .foregroundStyle(.white).background(AZColor.Camera.card, in: .capsule)
         }
         .buttonStyle(.plain)
-    }
-
-    /// Projects the tapped centre and the plate's bounding box onto the screen. Hidden if projection fails.
-    private func updateMarkers(_ view: ARView) {
-        var mark: CGPoint?
-        var rect: CGRect?
-        if let center {
-            let origin = center.columns.3
-            mark = view.project(SIMD3(origin.x, origin.y, origin.z))
-            if let radius {
-                let points = [SIMD2<Float>(radius, radius), SIMD2(-radius, radius), SIMD2(radius, -radius), SIMD2(-radius, -radius)]
-                    .compactMap { corner -> CGPoint? in
-                        let w = center * SIMD4(corner.x, 0, corner.y, 1)
-                        return view.project(SIMD3(w.x, w.y, w.z))
-                    }
-                if points.count == 4 {
-                    let xs = points.map(\.x)
-                    let ys = points.map(\.y)
-                    rect = CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
-                }
-            }
-        }
-        withAnimation(.linear(duration: 0.15)) {
-            centerMark = mark
-            plateRect = rect
-        }
     }
 
     private func mark(_ point: CGPoint, in view: ARView) {
@@ -182,9 +147,11 @@ struct FoodScanView: View {
                 return
             }
             radius = r
+            overlay?.radius = r
             cue = .panning
         } else {
             center = hit.worldTransform
+            overlay?.plate = hit.worldTransform
             cue = .tapRim
         }
     }
@@ -195,8 +162,7 @@ struct FoodScanView: View {
         stopped = false
         denied = false
         progress = 0
-        centerMark = nil
-        plateRect = nil
+        overlay = nil
         cue = .finding
         #if DEBUG && targetEnvironment(simulator)
         if showingFixture {
@@ -227,10 +193,14 @@ struct FoodScanView: View {
         config.planeDetection = [.horizontal]
         if ARWorldTrackingConfiguration.supportsFrameSemantics(.sceneDepth) { config.frameSemantics.insert(.sceneDepth) }
         preview.session.run(config)
+        let markers = MarkerOverlay(view: preview)
+        overlay = markers
         view = preview
         defer {
+            markers.stop()
             preview.session.pause()
             if view === preview { view = nil }
+            if overlay === markers { overlay = nil }
         }
         var frames: [FoodScanFrame] = []
         var positions: [SIMD2<Float>] = []
@@ -244,7 +214,6 @@ struct FoodScanView: View {
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             if Date().timeIntervalSince(sweepStart ?? started) > (sweepStart == nil ? 60 : 20) { break }
-            updateMarkers(preview)
             guard let frame = preview.session.currentFrame else { continue }
             guard case .normal = frame.camera.trackingState else {
                 if !frames.isEmpty {
@@ -313,11 +282,15 @@ struct FoodScanView: View {
             cue = .panning
             if frames.count >= 14 || (frames.count >= 8 && span >= 65) { break }
         }
+        markers.stop()
         preview.session.pause()
         guard !Task.isCancelled else { return }
         cue = .measuring
         var result: Result<MealVolume, FoodDepthFusion.Rejection>?
         if let radius { result = await ScanPixels.measure(frames, radius: radius) }
+        #if DEBUG
+        if let radius { await ScanPixels.dump(frames, radius: radius, result: result, jpeg: jpeg) }
+        #endif
         guard !Task.isCancelled else { return }
         if let jpeg, case .success(let volume) = result {
             finish(jpeg, volume)
@@ -422,6 +395,93 @@ private nonisolated struct Crosshair: Shape {
     }
 }
 
+/// The crosshair and plate brackets live inside the ARView, so `ARView.project` points share their coordinate
+/// space whatever the safe area does. A display link moves them every frame at up to 30 Hz.
+private final class MarkerOverlay: UIView {
+    var plate: simd_float4x4?
+    var radius: Float?
+    private weak var arView: ARView?
+    private var link: CADisplayLink?
+    private let crosshair = CAShapeLayer()
+    private let brackets = CAShapeLayer()
+
+    init(view: ARView) {
+        arView = view
+        super.init(frame: view.bounds)
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        for layer in [brackets, crosshair] {
+            layer.fillColor = nil
+            layer.lineWidth = 3
+            layer.lineCap = .round
+            layer.isHidden = true
+            self.layer.addSublayer(layer)
+        }
+        brackets.strokeColor = UIColor.white.withAlphaComponent(0.9).cgColor
+        crosshair.strokeColor = UIColor.white.cgColor
+        crosshair.shadowColor = UIColor.black.cgColor
+        crosshair.shadowOpacity = 0.5
+        crosshair.shadowRadius = 2
+        crosshair.shadowOffset = .zero
+        view.addSubview(self)
+        let link = CADisplayLink(target: self, selector: #selector(tick))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 20, maximum: 30, preferred: 30)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    /// Hides the markers for good: the AR view is no longer live.
+    func stop() {
+        link?.invalidate()
+        link = nil
+        removeFromSuperview()
+    }
+
+    @objc private func tick() {
+        guard let arView, arView.window != nil, arView.session.currentFrame != nil else {
+            apply(nil, nil)
+            return
+        }
+        var mark: CGPoint?
+        var rect: CGRect?
+        if let plate {
+            let o = plate.columns.3
+            mark = arView.project(SIMD3(o.x, o.y, o.z))
+            if let radius {
+                // Points around the plate rim, in plate-local x and z, then the box that holds them.
+                let points = (0..<32).compactMap { i -> CGPoint? in
+                    let a = Float(i) * 2 * .pi / 32
+                    let w = plate * SIMD4(radius * cos(a), 0, radius * sin(a), 1)
+                    return arView.project(SIMD3(w.x, w.y, w.z))
+                }
+                if points.count == 32 {
+                    let xs = points.map(\.x)
+                    let ys = points.map(\.y)
+                    if let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() {
+                        rect = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+                    }
+                }
+            }
+        }
+        apply(mark, rect)
+    }
+
+    private func apply(_ mark: CGPoint?, _ rect: CGRect?) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        crosshair.isHidden = mark == nil
+        if let mark {
+            crosshair.path = Crosshair().path(in: CGRect(x: mark.x - 14, y: mark.y - 14, width: 28, height: 28)).cgPath
+        }
+        brackets.isHidden = rect == nil
+        if let rect { brackets.path = Brackets().path(in: rect).cgPath }
+        CATransaction.commit()
+    }
+}
+
 private struct FoodScanPreview: UIViewRepresentable {
     let view: ARView
     func makeUIView(context: Context) -> ARView { view }
@@ -463,6 +523,18 @@ private nonisolated enum ScanPixels {
     @concurrent static func measure(_ frames: [FoodScanFrame], radius: Float) async -> Result<MealVolume, FoodDepthFusion.Rejection> {
         FoodDepthFusion.evaluate(frames, radius: radius)
     }
+
+    #if DEBUG
+    /// Saves what the fusion received to Documents/FoodScans/<timestamp> for offline tuning.
+    @concurrent static func dump(
+        _ frames: [FoodScanFrame], radius: Float, result: Result<MealVolume, FoodDepthFusion.Rejection>?, jpeg: Data?
+    ) async {
+        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        let stamp = Date.now.formatted(.iso8601).replacingOccurrences(of: ":", with: "-")
+        let folder = documents.appending(path: "FoodScans").appending(path: stamp)
+        try? FoodScanDump(frames: frames, radius: radius, result: result, jpeg: jpeg).write(to: folder)
+    }
+    #endif
 
     /// Why a scan gave no result, and what to do differently next time.
     static func hint(_ rejection: FoodDepthFusion.Rejection, frames: Int) -> String {

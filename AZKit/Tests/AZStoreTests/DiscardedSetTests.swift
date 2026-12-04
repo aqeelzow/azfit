@@ -49,6 +49,21 @@ import Testing
         #expect(try store.writer.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM sync_log WHERE deleted = 1") } == 0)
     }
 
+    @Test func aFinishedWorkoutWithNoSetLeftIsNotDone() throws {
+        let (store, push, workout, a, b) = try setup()
+        #expect(try store.weekSessions(today: "2026-11-23").first { $0.session.id == push.id }?.done == true)
+        try store.discardSets(in: workout.id).forEach { _ in }
+        #expect(try store.weekSessions(today: "2026-11-23").first { $0.session.id == push.id }?.done == false)
+        try store.restoreSets([a.id, b.id])
+        #expect(try store.weekSessions(today: "2026-11-23").first { $0.session.id == push.id }?.done == true)
+
+        // Started and finished without logging a set: not done either.
+        let other = try store.startWorkout(push, today: "2026-11-24")
+        try store.finishWorkout(other.id)
+        try store.discardSets(in: workout.id).forEach { _ in }
+        #expect(try store.weekSessions(today: "2026-11-24").first { $0.session.id == push.id }?.done == false)
+    }
+
     @Test func aWorkoutWithEverySetDiscardedDisappearsFromTheLog() throws {
         let (store, push, _, a, b) = try setup()
         #expect(try store.loggedWorkouts(sessionID: push.id).count == 1)

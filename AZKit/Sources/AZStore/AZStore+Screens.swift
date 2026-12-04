@@ -112,6 +112,8 @@ public struct FoodSummary: Sendable, Equatable {
     public var micros: [String: Double] = [:]
     /// How many of the day's meals had micronutrients, so a low total can be read for what it is.
     public var mealsWithMicros = 0
+    /// Taken supplements that counted toward `micros` (already included in it).
+    public var supplementsCounted = 0
     /// The person said this is everything they ate (`FoodDay.complete`).
     public var dayComplete: Bool?
     public var waterMl = 0.0
@@ -128,7 +130,8 @@ public struct FoodSummary: Sendable, Equatable {
     public static func == (a: Self, b: Self) -> Bool {
         a.targetKcal == b.targetKcal && a.targetByDiv == b.targetByDiv && a.eatenKcal == b.eatenKcal && a.eaten == b.eaten
             && a.targets?.protein == b.targets?.protein && a.targets?.carbs == b.targets?.carbs && a.targets?.fat == b.targets?.fat
-            && a.meals == b.meals && a.micros == b.micros && a.dayComplete == b.dayComplete && a.waterMl == b.waterMl
+            && a.meals == b.meals && a.micros == b.micros && a.supplementsCounted == b.supplementsCounted && a.dayComplete == b.dayComplete
+            && a.waterMl == b.waterMl
             && a.waterGoalMl == b.waterGoalMl
     }
 }
@@ -210,7 +213,8 @@ extension AZStore {
             try Workout.filter(
                 Column("day") >= monday && Column("day") <= Day.adding(6, to: monday) && Column("skipped") == false
             )
-            .filter(sql: "NOT \(Self.emptiedWorkout)")
+            // Finished counts only with a set left; one still open stays, sets or not.
+            .filter(sql: "(ended_at IS NULL OR \(Self.hasLiveSets))")
             .fetchAll(db)
         }
         let worked = Set(workouts.filter { $0.endedAt != nil }.map(\.day))
@@ -244,7 +248,8 @@ extension AZStore {
                 Column("day") >= monday && Column("day") <= Day.adding(6, to: monday) && Column("skipped") == false
                     && Column("ended_at") != nil
             )
-            .filter(sql: "NOT \(Self.emptiedWorkout)")
+            // Finished with no set left (none logged, or all deleted) isn't done.
+            .filter(sql: Self.hasLiveSets)
             .fetchAll(db)
         }
         let done = Set(finished.compactMap(\.plannedSessionID))
@@ -381,10 +386,12 @@ extension AZStore {
         )
         let plan = target.flatMap { Targets.macroPlan(for: $0, weightKg: weight) }
         let targets = plan.map { (protein: $0.proteinG, carbs: $0.carbsG, fat: $0.fatG) }
+        let supplements = try supplementMicros(on: day)
         return FoodSummary(
             targetKcal: target?.kcal, targetByDiv: target?.source == .div, eatenKcal: Int(meals.reduce(0) { $0 + $1.kcal }.rounded()),
-            eaten: eaten, targets: targets, meals: meals, micros: Micronutrient.total(meals.map(\.micros)),
-            mealsWithMicros: meals.count { $0.micros != nil },
+            eaten: eaten, targets: targets, meals: meals,
+            micros: Micronutrient.total(meals.map(\.micros) + [supplements.micros]),
+            mealsWithMicros: meals.count { $0.micros != nil }, supplementsCounted: supplements.counted,
             dayComplete: try writer.read { db in try FoodDay.fetchOne(db, key: day)?.complete }, waterMl: try water(on: day),
             waterGoalMl: target?.waterMl.map(Double.init) ?? Targets.waterMl(weightKg: weight),
             microGoals: Self.microGoals(target))
@@ -515,6 +522,9 @@ extension AZStore {
     static let emptiedWorkout =
         "(EXISTS (SELECT 1 FROM logged_set s WHERE s.workout_id = workout.id AND s.discarded = 1) "
         + "AND NOT EXISTS (SELECT 1 FROM logged_set s WHERE s.workout_id = workout.id AND s.discarded = 0))"
+
+    /// A workout with at least one set that hasn't been deleted. What makes a finished workout count as done.
+    static let hasLiveSets = "EXISTS (SELECT 1 FROM logged_set s WHERE s.workout_id = workout.id AND s.discarded = 0)"
 
     /// This week's latest workout of a planned session that has sets, finished or not, with its sets in order.
     public func loggedWorkout(sessionID: UUID, today: String) throws -> (workout: Workout, sets: [LoggedSet])? {

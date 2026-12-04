@@ -2,6 +2,7 @@ import AZMath
 import AZModel
 import AZStore
 import SwiftUI
+import UIKit
 
 /// One planned session this week: its day, its exercises, and a Start button that works on any day. A session done
 /// early or late is logged today and ticks off the day it was planned for.
@@ -14,6 +15,9 @@ struct SessionView: View {
     @State private var editing: SetEdit?
     /// The row swiped open, if any: one at a time across planned exercises, logs, logged exercises and logged sets.
     @State private var openRow: UUID?
+    @State private var plannedRowHeights: [UUID: CGFloat] = [:]
+    @State private var plannedDrag: PlannedDrag?
+    @State private var reorderFailed = false
     /// Logged exercises open as bars, by workout and exercise (`groupKey`).
     @State private var openGroups: Set<String> = []
     /// Older logged workouts opened from their summary row, and how many workouts are listed.
@@ -28,6 +32,30 @@ struct SessionView: View {
         /// Exactly the sets that changed, so Undo never brings back one deleted earlier.
         var ids: [UUID]
     }
+
+    private struct PlannedDrag {
+        let source: Int
+        let centers: [CGFloat]
+        let slotHeight: CGFloat
+        var distance: CGFloat = 0
+
+        func destination(at distance: CGFloat) -> Int {
+            let center = centers[source] + distance
+            if distance < 0 {
+                return centers.firstIndex { $0 >= center } ?? source
+            }
+            return centers.lastIndex { $0 <= center } ?? source
+        }
+
+        func shift(for index: Int) -> CGFloat {
+            let target = destination(at: distance)
+            if source < index, index <= target { return -slotHeight }
+            if target <= index, index < source { return slotHeight }
+            return 0
+        }
+    }
+
+    private var canReorder: Bool { environment.live.sessionID != sessionID }
 
     var body: some View {
         let today = environment.today
@@ -53,25 +81,7 @@ struct SessionView: View {
                             loggedLog(logged).padding(.top, 24)
                         }
                         SectionHeader(title: "Exercises").padding(.top, 24)
-                        HairlineStack {
-                            ForEach(session.lines) { line in
-                                Button {
-                                    if openRow != nil {
-                                        withAnimation(.snappy(duration: 0.25)) { openRow = nil }
-                                    } else {
-                                        router.push(.exercise(line.exerciseID))
-                                    }
-                                } label: {
-                                    row(line)
-                                }
-                                .buttonStyle(.plain)
-                                .swipeToDelete(id: line.id, openID: $openRow) {
-                                    try? environment.store.removePlannedExercise(sessionID: sessionID, exerciseID: line.exerciseID)
-                                    environment.changed()
-                                }
-                            }
-                        }
-                        .padding(.top, 4)
+                        plannedExercises(session.lines).padding(.top, 4)
                     }
                     .padding(.horizontal, AZSpacing.gutter)
                     .padding(.top, 12)
@@ -103,6 +113,119 @@ struct SessionView: View {
         }
         .sheet(item: $editing) { edit in
             EditSetSheet(edit: edit) { environment.changed() }
+        }
+        .alert("Couldn’t Reorder Exercises", isPresented: $reorderFailed) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+
+    private func plannedExercises(_ lines: [SessionPreview.Line]) -> some View {
+        let ids = lines.map(\.id)
+        let enabled = canReorder && ids.count > 1
+        return VStack(spacing: 0) {
+            ForEach(Array(lines.enumerated()), id: \.element.id) { index, line in
+                let lifted = plannedDrag?.source == index
+                let shift = plannedDrag?.shift(for: index) ?? 0
+                VStack(spacing: 0) {
+                    plannedRow(line, index: index, ids: ids, enabled: enabled)
+                    if index < ids.count - 1 {
+                        Rectangle().fill(AZColor.hairline).frame(height: 1)
+                    }
+                }
+                .scaleEffect(lifted ? 1.025 : 1)
+                .shadow(color: AZColor.ink.opacity(lifted ? 0.18 : 0), radius: 7, y: 3)
+                .animation(.snappy(duration: 0.25), value: lifted)
+                .offset(y: shift)
+                .animation(.snappy(duration: 0.25), value: shift)
+                .offset(y: lifted ? plannedDrag?.distance ?? 0 : 0)
+                .zIndex(lifted ? 1 : 0)
+            }
+        }
+        .onChange(of: ids) { plannedDrag = nil }
+        .onChange(of: enabled) { _, enabled in
+            if !enabled { plannedDrag = nil }
+        }
+    }
+
+    private func plannedRow(_ line: SessionPreview.Line, index: Int, ids: [UUID], enabled: Bool) -> some View {
+        Button {
+            guard plannedDrag == nil, !closeOpenRow() else { return }
+            router.push(.exercise(line.exerciseID))
+        } label: {
+            row(line)
+        }
+        .buttonStyle(.plain)
+        .gesture(
+            RowHoldDrag(enabled: enabled) { event in
+                handlePlannedDrag(event, index: index, ids: ids)
+            }
+        )
+        .swipeActions(
+            id: line.id, openID: $openRow,
+            [
+                SwipeAction(title: "Edit", systemImage: "pencil") { router.push(.exercise(line.exerciseID)) },
+                SwipeAction(title: "Delete", systemImage: "trash", destructive: true) {
+                    try? environment.store.removePlannedExercise(sessionID: sessionID, exerciseID: line.exerciseID)
+                    environment.changed()
+                },
+            ]
+        )
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.height
+        } action: {
+            plannedRowHeights[line.id] = $0
+        }
+        .accessibilityActions {
+            if enabled, index > 0 {
+                Button("Move Up") { savePlannedOrder(ids, from: index, to: index - 1) }
+            }
+            if enabled, index < ids.count - 1 {
+                Button("Move Down") { savePlannedOrder(ids, from: index, to: index + 1) }
+            }
+        }
+    }
+
+    private func handlePlannedDrag(_ event: RowHoldDrag.Event, index: Int, ids: [UUID]) {
+        switch event {
+        case .lifted:
+            guard canReorder, plannedDrag == nil else { return }
+            let heights = ids.compactMap { plannedRowHeights[$0] }
+            guard heights.count == ids.count, heights.allSatisfy({ $0 > 0 }) else { return }
+            var top: CGFloat = 0
+            let centers = heights.map { height in
+                let center = top + height / 2
+                top += height + 1  // The hairline between rows.
+                return center
+            }
+            _ = closeOpenRow()
+            plannedDrag = PlannedDrag(source: index, centers: centers, slotHeight: heights[index] + 1)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        case .moved(let distance):
+            guard plannedDrag?.source == index else { return }
+            plannedDrag?.distance = distance
+        case .dropped(let distance):
+            guard let drag = plannedDrag, drag.source == index else { return }
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            withAnimation(.snappy(duration: 0.25)) {
+                plannedDrag = nil
+                savePlannedOrder(ids, from: index, to: drag.destination(at: distance))
+            }
+        case .cancelled:
+            guard plannedDrag?.source == index else { return }
+            withAnimation(.snappy(duration: 0.25)) { plannedDrag = nil }
+        }
+    }
+
+    private func savePlannedOrder(_ ids: [UUID], from source: Int, to target: Int) {
+        guard canReorder, source != target else { return }
+        var ordered = ids
+        let moved = ordered.remove(at: source)
+        ordered.insert(moved, at: target)
+        do {
+            try environment.store.reorderPlannedExercises(sessionID: sessionID, orderedIDs: ordered)
+            withAnimation(.snappy(duration: 0.25)) { environment.changed() }
+        } catch {
+            reorderFailed = true
         }
     }
 
