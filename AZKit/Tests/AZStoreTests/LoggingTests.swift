@@ -53,6 +53,21 @@ private func time(_ seconds: TimeInterval) -> Date { Date(timeIntervalSince1970:
         #expect(try store.customFood(barcode: "999") == nil)
     }
 
+    @Test func customFoodMicrosRoundTripAndComeWithTheLoggedFood() throws {
+        let store = try started()
+        let wrap = CustomFood(
+            name: "chicken wrap", servingLabel: "1 wrap", kcal: 450, proteinG: 30, carbsG: 40, fatG: 15,
+            micros: [Micronutrient.fiber.rawValue: 4, Micronutrient.sodium.rawValue: 800])
+        try store.saveCustomFood(wrap)
+        try store.saveCustomFood(CustomFood(name: "Plain", servingLabel: "1", kcal: 100, proteinG: 1, carbsG: 1, fatG: 1))
+        let saved = try #require(try store.customFoods(matching: "wrap").first)
+        #expect(saved.name == "Chicken Wrap")
+        #expect(saved.micros == wrap.micros)
+        #expect(try store.customFoods(matching: "plain").first?.micros == nil)
+        let meal = try #require(saved.food.meal(2, .servings, day: wednesday, slot: .lunch))
+        #expect(meal.micros == [Micronutrient.fiber.rawValue: 8, Micronutrient.sodium.rawValue: 1600])
+    }
+
     @Test func aMealKeepsItsSlot() throws {
         let store = try started()
         try store.logMeal(Meal(day: wednesday, name: "Eggs", kcal: 200, proteinG: 14, carbsG: 1, fatG: 15, source: .typed, slot: .dinner))

@@ -111,4 +111,28 @@ import Testing
         food.kcalLow = nil
         #expect(food.detail(time: clock) == "")
     }
+
+    @Test func theBrandFollowsTheTimeAndLeadsWithoutOne() throws {
+        let clock: (Date) -> String = { _ in "2:35 PM" }
+        var food = meal()
+        food.brand = "Vita Coco"
+        #expect(food.detail(time: clock) == "2:35 PM \u{00B7} Vita Coco")
+        food.kcalLow = 360
+        food.kcalHigh = 440
+        #expect(food.detail(time: clock) == "2:35 PM \u{00B7} Vita Coco \u{00B7} estimate \u{00B1}10%")
+        food.hasTime = false
+        #expect(food.detail(time: clock) == "Vita Coco \u{00B7} estimate \u{00B1}10%")
+        let logged = Food(
+            id: "x", name: "Coconut Water", brand: "  Vita Coco ",
+            serving: .init(label: "1 container", nutrients: .init(kcal: 60, proteinG: 0, carbsG: 15, fatG: 0)),
+            origin: .database
+        )
+        .meal(1, .servings, day: "2026-11-24", slot: .snacks)
+        #expect(logged?.brand == "Vita Coco")
+        let store = try AZStore.inMemory()
+        try store.logMeal(try #require(logged))
+        let bridge = try AZStore.inMemory()
+        try bridge.apply(try store.changes(after: 0), from: "phone")
+        #expect(try bridge.meals(on: "2026-11-24").first?.brand == "Vita Coco")
+    }
 }

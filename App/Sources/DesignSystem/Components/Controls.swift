@@ -406,6 +406,8 @@ private struct SwipeActions: ViewModifier {
 }
 
 #if os(iOS)
+private final class RowSwipePan: UIPanGestureRecognizer {}
+
 /// The row's horizontal drag, as a pan recognizer so it can decide whether to begin and make scroll views wait for it.
 private struct RowPan: UIGestureRecognizerRepresentable {
     var isOpen: Bool
@@ -414,7 +416,7 @@ private struct RowPan: UIGestureRecognizerRepresentable {
     var onCancel: () -> Void
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let pan = UIPanGestureRecognizer()
+        let pan = RowSwipePan()
         pan.delegate = context.coordinator
         pan.maximumNumberOfTouches = 1
         return pan
@@ -450,6 +452,62 @@ private struct RowPan: UIGestureRecognizerRepresentable {
 
         /// Scroll views around the row (the day pager, the page) wait for the row's drag to fail before they begin.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            guard let scroll = other.view as? UIScrollView, other === scroll.panGestureRecognizer,
+                let row = gestureRecognizer.view, row.isDescendant(of: scroll)
+            else { return false }
+            return true
+        }
+    }
+}
+
+/// A stationary hold lifts the row, then the same recognizer tracks the finger until it drops.
+struct RowHoldDrag: UIGestureRecognizerRepresentable {
+    enum Event {
+        case lifted
+        case moved(CGFloat)
+        case dropped(CGFloat)
+        case cancelled
+    }
+
+    var enabled: Bool
+    var onEvent: (Event) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let hold = UILongPressGestureRecognizer()
+        hold.delegate = context.coordinator
+        hold.minimumPressDuration = 0.4
+        hold.allowableMovement = 8
+        hold.isEnabled = enabled
+        return hold
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func updateUIGestureRecognizer(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        recognizer.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        // Window coordinates stay fixed while the row moves under the finger.
+        let y = recognizer.location(in: recognizer.view?.window).y
+        let distance = y - context.coordinator.startY
+        switch recognizer.state {
+        case .began:
+            context.coordinator.startY = y
+            onEvent(.lifted)
+        case .changed: onEvent(.moved(distance))
+        case .ended: onEvent(.dropped(distance))
+        case .cancelled: onEvent(.cancelled)
+        default: break
+        }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var startY: CGFloat = 0
+
+        /// Moving before the hold fails it, letting the horizontal swipe or vertical scroll begin normally.
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            if other is RowSwipePan { return true }
             guard let scroll = other.view as? UIScrollView, other === scroll.panGestureRecognizer,
                 let row = gestureRecognizer.view, row.isDescendant(of: scroll)
             else { return false }

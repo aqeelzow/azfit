@@ -349,6 +349,26 @@ extension AZStore {
         }
     }
 
+    public enum PlannedExerciseOrderError: Error {
+        case mismatchedIDs
+    }
+
+    /// Saves the order of a session's planned rows. The order must contain each current row ID exactly once.
+    public func reorderPlannedExercises(sessionID: UUID, orderedIDs: [UUID]) throws {
+        try writer.write { db in
+            let rows = try PlannedExercise.filter(Column("session_id") == sessionID.uuidString.lowercased()).fetchAll(db)
+            let positions = Dictionary(zip(orderedIDs, orderedIDs.indices), uniquingKeysWith: { first, _ in first })
+            guard orderedIDs.count == rows.count, Set(positions.keys) == Set(rows.map(\.id)) else {
+                throw PlannedExerciseOrderError.mismatchedIDs
+            }
+            for var row in rows {
+                guard let position = positions[row.id], row.position != position else { continue }
+                row.position = position
+                try row.update(db)
+            }
+        }
+    }
+
     /// The Div change that swapped `exerciseID` into the plan and still stands, for its reason and its Undo.
     public func divSwap(into exerciseID: String, library: Library = .standard) throws -> DivChange? {
         let library = try withCustomExercises(library)

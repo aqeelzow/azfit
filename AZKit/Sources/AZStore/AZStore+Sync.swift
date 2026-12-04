@@ -148,6 +148,8 @@ extension AZStore {
         let names = row.columnNames.filter {
             !(table == "planned_exercise" && $0 == "target_rir" && row[$0] as DatabaseValue == .null)
                 && !(table == "meal" && $0 == "has_time" && row[$0] as DatabaseValue == 1.databaseValue)
+                && !(table == "meal" && $0 == "brand" && row[$0] as DatabaseValue == .null)
+                && !(table == "custom_food" && $0 == "micros" && row[$0] as DatabaseValue == .null)
         }
         return SyncRow(table: table, id: id, columns: names.map { SyncColumn($0, SyncValue(row[$0] as DatabaseValue)) })
     }
@@ -172,6 +174,14 @@ extension AZStore {
             // Likewise a meal without it has a time (a row from before the column, or an Undo back to a timed food).
             if row.table == "meal", known.contains("has_time"), !all.contains(where: { $0.name == "has_time" }) {
                 all.append(SyncColumn("has_time", .integer(1)))
+            }
+            // A meal without a brand has none.
+            if row.table == "meal", known.contains("brand"), !all.contains(where: { $0.name == "brand" }) {
+                all.append(SyncColumn("brand", .null))
+            }
+            // And a custom food without micros has none.
+            if row.table == "custom_food", known.contains("micros"), !all.contains(where: { $0.name == "micros" }) {
+                all.append(SyncColumn("micros", .null))
             }
             let names = all.map { $0.name }
             let marks = Array(repeating: "?", count: names.count).joined(separator: ", ")

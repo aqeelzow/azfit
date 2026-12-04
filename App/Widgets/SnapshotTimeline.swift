@@ -86,6 +86,19 @@ struct HomeBackground: ViewModifier {
     }
 }
 
+/// Lock Screen families need a container background too, or iOS shows "Please adopt containerBackground API"
+/// instead of the widget. Clear keeps the system's Lock Screen look. Home screen families get `HomeBackground`.
+struct LockBackground: ViewModifier {
+    @Environment(\.widgetFamily) private var family
+
+    func body(content: Content) -> some View {
+        switch family {
+        case .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge: content
+        default: content.containerBackground(for: .widget) { Color.clear }
+        }
+    }
+}
+
 /// A thin bar. `widgetAccentable` lets tinted mode colour the fill.
 struct WidgetBar: View {
     var value: Double

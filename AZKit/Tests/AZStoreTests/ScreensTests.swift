@@ -8,6 +8,12 @@ import Testing
 /// 2026-11-25 is a Wednesday. The 4-day plan is Push Mon, Pull Tue, Legs Thu, Upper Sat.
 private let wednesday = "2026-11-25"
 
+/// A finished workout counts as done only with a set in it.
+private func finishWithASet(_ store: AZStore, _ workout: Workout) throws {
+    try store.logSet(LoggedSet(workoutID: workout.id, exerciseID: "barbell_bench_press", position: 0, loadKg: 60, reps: 8, rir: 2))
+    try store.finishWorkout(workout.id)
+}
+
 private func started() throws -> AZStore {
     let store = try AZStore.inMemory()
     var profile = person()
@@ -21,7 +27,7 @@ private func started() throws -> AZStore {
         let store = try started()
         let push = try #require(try store.plan().first { $0.session.name == "Push" }?.session)
         let workout = try store.startWorkout(push, today: "2026-11-23")
-        try store.finishWorkout(workout.id)
+        try finishWithASet(store, workout)
         let week = try store.week(today: wednesday)
         #expect(week.map(\.day).first == "2026-11-23")
         #expect(week.map(\.state) == [.done, .missed, .today, .open, .open, .open, .open])
@@ -84,7 +90,7 @@ private func started() throws -> AZStore {
         #expect(try store.todaySession(today: wednesday) == nil)
         let workout = try store.startWorkout(legs.session, today: thursday)
         #expect(try store.todaySession(today: thursday) != nil)
-        try store.finishWorkout(workout.id)
+        try finishWithASet(store, workout)
         #expect(try store.todaySession(today: thursday) == nil)
     }
 
@@ -97,7 +103,7 @@ private func started() throws -> AZStore {
         // Friday's session done a day early: Friday shows done, today still has Legs to do.
         let friday = try #require(sessions.first { $0.day > thursday && $0.session.id != legs.session.id })
         let workout = try store.startWorkout(friday.session, today: thursday)
-        try store.finishWorkout(workout.id)
+        try finishWithASet(store, workout)
         #expect(try store.weekSessions(today: thursday).first { $0.session.id == friday.session.id }?.done == true)
         #expect(try store.todaySession(today: thursday)?.session.id == legs.session.id)
         let week = try store.week(today: thursday)
@@ -111,7 +117,7 @@ private func started() throws -> AZStore {
         let pull = try #require(try store.plan().first { $0.session.name == "Pull" }?.session)
         let workout = try store.startWorkout(pull, today: wednesday)
         #expect(try store.week(today: wednesday).first { $0.day == wednesday }?.state == .today)
-        try store.finishWorkout(workout.id)
+        try finishWithASet(store, workout)
         #expect(try store.week(today: wednesday).first { $0.day == wednesday }?.state == .done)
     }
 
@@ -120,7 +126,7 @@ private func started() throws -> AZStore {
         let push = try #require(try store.plan().first { $0.session.name == "Push" }?.session)
         // Push done last week, and Upper moved to Sunday for this week only.
         let last = try store.startWorkout(push, today: "2026-11-16")
-        try store.finishWorkout(last.id)
+        try finishWithASet(store, last)
         var upper = try #require(try store.plan().first { $0.session.name == "Upper" }?.session)
         upper.movedToWeekday = 7
         upper.movedUntilDay = "2026-11-29"
@@ -147,7 +153,7 @@ private func started() throws -> AZStore {
         let b = try store.startWorkout(push, today: "2026-11-23")
         #expect(a.id == b.id)
         // Once finished, starting it again is a new workout.
-        try store.finishWorkout(a.id)
+        try finishWithASet(store, a)
         #expect(try store.startWorkout(push, today: "2026-11-23").id != a.id)
     }
 

@@ -328,6 +328,14 @@ Every cold launch: the accent colour grows from the middle as a rounded square (
 - **Policy.** Add and remove follow the swaps setting: they apply when it is on, otherwise ask. Reorder applies. Sets 1 to 10 and reps 1 to 30 as for `set_prescription`. A session name that isn't in the plan is refused.
 - **Store.** Positions stay 0-based and contiguous. An add needs a library exercise (so `add_custom_exercise` goes first) and is refused if the session already has it. A remove also matches an exercise that was swapped out, and is refused for a session's last exercise. A reorder must name exactly the session's exercises. Several sessions with the same name are all changed. Undo restores the changed rows and deletes an added one. Logged sets point at library exercise IDs, not plan rows, so history is untouched.
 
+### D-054 A supplement checklist on Eat, and brands on food rows
+**Accepted** (2026-12-03). Extends D-049's sync rules and D-051's Eat screen.
+- **Model.** `Supplement` (name, amount, unit, weekdays 1 = Monday to 7 = Sunday, removed, optional "Counts As" micronutrient) and `SupplementLog` (supplement, day, taken). Migration v15, tables `supplement` and `supplement_log` (one log per supplement per day), both synced with the usual triggers. A peer on an older build refuses the new tables, so update the phone and the Mac together.
+- **Never delete.** Removing a supplement sets `removed`: later days stop listing it, days where it was ticked still do. Unticking sets `taken` to false and keeps the row.
+- **Eat.** A Supplements card after water lists the day's due supplements with a square check (works on past days). "Manage" opens a list, a search over a built-in catalog (names and aliases) and a form with name, amount, unit, Counts As and days.
+- **Micronutrients.** A taken supplement with a Counts As nutrient adds to that day's totals (`SupplementMath` converts g, mg, µg and vitamin D IU, where 40 IU is 1 µg). Vitamin A in IU, and capsules, tablets, scoops and ml, count nothing, and the form says so. The Micronutrients note reads "From 2 of 3 foods and 1 supplement".
+- **Brand.** `meal.brand` (migration v16, null when unset and left out of sync when null). Set from the food's brand when a database, barcode or custom food is logged; photo, quick-add and described meals have none. The row's second line is the time, then the brand ("2:35 PM · Brand"); with no time the brand leads. Older foods are not backfilled.
+
 ## Open questions
 
 1. Bridge distribution: notarized download, or Mac App Store (sandboxing conflicts with running `claude`, so probably download).

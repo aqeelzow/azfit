@@ -31,16 +31,16 @@ private struct CaloriesView: View {
                 Text(leftText).minimumScaleFactor(0.5)
             }
             .gaugeStyle(.accessoryCircular)
-            .widgetURL(WidgetLink.eat)
+            .widgetURL(WidgetLink.eat).modifier(LockBackground())
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Text("\(leftText) kcal left").font(.headline).widgetAccentable()
                 Text("\(eatenText) of \(targetText) eaten").font(.caption)
                 ProgressView(value: entry.fraction)
             }
-            .widgetURL(WidgetLink.eat)
+            .widgetURL(WidgetLink.eat).modifier(LockBackground())
         case .accessoryInline:
-            Text("\(leftText) kcal left").widgetURL(WidgetLink.eat)
+            Text("\(leftText) kcal left").widgetURL(WidgetLink.eat).modifier(LockBackground())
         default:
             VStack(alignment: .leading, spacing: 0) {
                 Label("Food", systemImage: "fork.knife").font(.caption.weight(.semibold)).foregroundStyle(AZColor.muted)
@@ -114,17 +114,17 @@ private struct WorkoutView: View {
                 AccessoryWidgetBackground()
                 Image(systemName: entry.workoutIcon).font(.title2.weight(.semibold)).widgetAccentable()
             }
-            .widgetURL(WidgetLink.train)
+            .widgetURL(WidgetLink.train).modifier(LockBackground())
         case .accessoryRectangular:
             VStack(alignment: .leading, spacing: 2) {
                 Label(entry.workoutTitle, systemImage: entry.workoutIcon).font(.headline).widgetAccentable()
                 Text(entry.workoutDetail).font(.caption)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .widgetURL(WidgetLink.train)
+            .widgetURL(WidgetLink.train).modifier(LockBackground())
         case .accessoryInline:
             Label(entry.workoutDone ? "\(entry.workoutTitle) done" : entry.workoutTitle, systemImage: entry.workoutIcon)
-                .widgetURL(WidgetLink.train)
+                .widgetURL(WidgetLink.train).modifier(LockBackground())
         default:
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 5) {

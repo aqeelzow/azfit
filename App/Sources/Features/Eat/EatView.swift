@@ -14,6 +14,7 @@ struct EatView: View {
     @State private var page = 0
     @State private var isPickingDay = false
     @State private var editingWater: WaterDay?
+    @State private var isManagingSupplements = false
     /// The meal row swiped open, the meal being edited, and the one just removed (for the Undo toast).
     @State private var openMeal: UUID?
     @State private var editing: Meal?
@@ -35,7 +36,11 @@ struct EatView: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            // The pager keeps the height it had while a pushed screen showed the keyboard, cutting the day off halfway.
+            // Eat has no text fields of its own, so the keyboard never needs to resize it.
+            .ignoresSafeArea(.keyboard)
         }
+        .ignoresSafeArea(.keyboard)
         .onAppear { page = offset(of: environment.eatDay ?? environment.today) }
         .onChange(of: page) { _, new in environment.eatDay = new == 0 ? nil : day(new) }
         .sheet(isPresented: $isPickingDay) { dayPicker }
@@ -44,6 +49,10 @@ struct EatView: View {
                 try environment.store.editWater(edit, on: water.day, at: environment.logTime())
                 environment.changed()
             }
+        }
+        .sheet(isPresented: $isManagingSupplements) {
+            SupplementsSheet { environment.changed() }
+                .environment(environment)
         }
         .sheet(item: $editing) { meal in
             MealEditSheet(meal: meal) { updated in
@@ -123,6 +132,7 @@ struct EatView: View {
             VStack(alignment: .leading, spacing: 0) {
                 summary(food, day: day)
                 water(food, day: day).padding(.top, 12)
+                supplements(day: day).padding(.top, 12)
                 let meals = food?.meals ?? []
                 ForEach(Meal.Slot.allCases) { slot in
                     section(slot, meals.filter { $0.mealSlot == slot }, day: day).padding(.top, 22)
@@ -225,6 +235,68 @@ struct EatView: View {
         }
     }
 
+    // MARK: Supplements
+
+    @ViewBuilder private func supplements(day: String) -> some View {
+        let due = (try? environment.store.supplementsDue(on: day)) ?? []
+        let any = !due.isEmpty || !((try? environment.store.supplements()) ?? []).isEmpty
+        if !any {
+            Button {
+                isManagingSupplements = true
+            } label: {
+                HStack {
+                    Image(systemName: "plus").font(.az(14, .bold))
+                    Text("Add Supplements").font(.az(15, .semibold))
+                    Spacer()
+                }
+                .foregroundStyle(AZColor.muted)
+                .padding(.horizontal, 16)
+                .frame(minHeight: 48)
+                .background(AZColor.fill, in: .rect(cornerRadius: 24, style: .continuous))
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Text("Supplements").font(.az(16, .bold))
+                    Spacer()
+                    Button("Manage") { isManagingSupplements = true }
+                        .font(.az(14.5, .bold)).foregroundStyle(AZColor.accent)
+                        .frame(minHeight: 44)
+                }
+                if due.isEmpty {
+                    Text("Nothing due this day").font(.az(14)).foregroundStyle(AZColor.muted).padding(.bottom, 6)
+                }
+                ForEach(due, id: \.supplement.id) { item in
+                    Button {
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                        change { try $0.setTaken(item.supplement.id, day: day, taken: !item.taken, at: environment.logTime()) }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: item.taken ? "checkmark.square.fill" : "square")
+                                .font(.system(size: 24))
+                                .foregroundStyle(item.taken ? AZColor.accent : AZColor.ghost)
+                            Text(item.supplement.name).font(.az(16, .semibold)).foregroundStyle(AZColor.ink)
+                            Spacer()
+                            Text(item.supplement.amountText).font(.az(14.5)).foregroundStyle(AZColor.muted).monospacedDigit()
+                        }
+                        .frame(minHeight: 44)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(item.supplement.name), \(item.supplement.amountText)")
+                    .accessibilityValue(item.taken ? "Taken" : "Not taken")
+                    .accessibilityAddTraits(.isButton)
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(AZColor.fill, in: .rect(cornerRadius: 24, style: .continuous))
+        }
+    }
+
     // MARK: Complete day
 
     /// "That's Everything": only days marked complete count in Div's weekly calorie check, since a partly logged day
@@ -266,7 +338,7 @@ struct EatView: View {
         let known = food?.mealsWithMicros ?? 0
         let shown = allMicros ? Micronutrient.allCases : [.fiber, .sugar, .sodium, .potassium, .calcium, .iron]
         return VStack(alignment: .leading, spacing: 0) {
-            SectionHeader(title: "Micronutrients", note: meals == 0 ? nil : "From \(known) of \(meals) foods")
+            SectionHeader(title: "Micronutrients", note: sourceNote(foods: meals, known: known, supplements: food?.supplementsCounted ?? 0))
             if meals > 0 && known < meals {
                 Text("Only foods from search, a barcode or the database carry these. Quick add and photo meals don't.")
                     .font(.az(13.5)).foregroundStyle(AZColor.muted).padding(.top, 4)
@@ -282,6 +354,13 @@ struct EatView: View {
             .foregroundStyle(AZColor.accent)
             .padding(.top, 14)
         }
+    }
+
+    private func sourceNote(foods: Int, known: Int, supplements: Int) -> String? {
+        let foodText = foods == 0 ? nil : "\(known) of \(foods) foods"
+        let supplementText = supplements == 0 ? nil : "\(supplements) \(supplements == 1 ? "supplement" : "supplements")"
+        let parts = [foodText, supplementText].compactMap { $0 }
+        return parts.isEmpty ? nil : "From " + parts.joined(separator: " and ")
     }
 
     private func microRow(_ micro: Micronutrient, _ amount: Double, goal: Double) -> some View {
@@ -414,6 +493,217 @@ struct EatView: View {
         case .typed: "text.cursor"
         case .favorite: "star.fill"
         }
+    }
+}
+
+/// The supplements list: what the person takes, a search over common ones, and a way to add their own.
+private struct SupplementsSheet: View {
+    let onChange: () -> Void
+    @Environment(AppEnvironment.self) private var environment
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+    @State private var current: [Supplement] = []
+    @State private var form: SupplementForm.Draft?
+
+    private var typed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var results: [SupplementSuggestion] { SupplementCatalog.search(query) }
+
+    var body: some View {
+        NavigationStack {
+            List {
+                if !current.isEmpty && typed.isEmpty {
+                    Section("Yours") {
+                        ForEach(current) { supplement in
+                            Button {
+                                form = .init(supplement: supplement, isNew: false)
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(supplement.name).font(.az(16, .semibold)).foregroundStyle(AZColor.ink)
+                                        Text(supplement.everyDay ? "Every Day" : Self.days(supplement.weekdays))
+                                            .font(.az(13)).foregroundStyle(AZColor.muted)
+                                    }
+                                    Spacer()
+                                    Text(supplement.amountText).font(.az(14.5)).foregroundStyle(AZColor.muted)
+                                }
+                            }
+                            .swipeActions {
+                                Button("Remove", role: .destructive) {
+                                    try? environment.store.removeSupplement(supplement.id)
+                                    reload()
+                                    onChange()
+                                }
+                            }
+                        }
+                    }
+                }
+                Section(typed.isEmpty ? "Common" : "Results") {
+                    if !typed.isEmpty {
+                        Button {
+                            form = .init(supplement: Supplement(name: typed, amount: 1, unit: .mg), isNew: true)
+                        } label: {
+                            Label("Add \"\(typed)\"", systemImage: "plus").font(.az(16, .semibold))
+                        }
+                    }
+                    ForEach(results) { item in
+                        Button {
+                            form = .init(
+                                supplement: Supplement(
+                                    name: item.name, amount: item.amount, unit: item.unit, micronutrient: item.micronutrient),
+                                isNew: true)
+                        } label: {
+                            HStack {
+                                Text(item.name).font(.az(16)).foregroundStyle(AZColor.ink)
+                                Spacer()
+                                Text(Supplement(name: item.name, amount: item.amount, unit: item.unit).amountText)
+                                    .font(.az(14.5)).foregroundStyle(AZColor.muted)
+                            }
+                        }
+                    }
+                }
+            }
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Supplements")
+            .navigationTitle("Supplements")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .onAppear(perform: reload)
+            .sheet(item: $form) { draft in
+                SupplementForm(draft: draft) { saved in
+                    if let saved { try environment.store.saveSupplement(saved) }
+                    reload()
+                    onChange()
+                } onRemove: {
+                    try environment.store.removeSupplement(draft.supplement.id)
+                    reload()
+                    onChange()
+                }
+            }
+        }
+        .presentationDetents([.large])
+    }
+
+    private func reload() { current = (try? environment.store.supplements()) ?? [] }
+
+    private static func days(_ weekdays: [Int]) -> String {
+        weekdays.map { String(PlannedSession.weekdayNames[$0 - 1].prefix(3)) }.joined(separator: " ")
+    }
+}
+
+/// Edits one supplement: name, amount, unit, what it counts as, and which days.
+private struct SupplementForm: View {
+    struct Draft: Identifiable {
+        var supplement: Supplement
+        var isNew: Bool
+        var id: UUID { supplement.id }
+    }
+
+    let draft: Draft
+    let onSave: (Supplement?) throws -> Void
+    let onRemove: () throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var name: String
+    @State private var amount: String
+    @State private var unit: SupplementUnit
+    @State private var counts: Micronutrient?
+    @State private var weekdays: Set<Int>
+    @State private var saveFailed = false
+
+    private static let letters = ["M", "T", "W", "T", "F", "S", "S"]
+
+    init(draft: Draft, onSave: @escaping (Supplement?) throws -> Void, onRemove: @escaping () throws -> Void) {
+        self.draft = draft
+        self.onSave = onSave
+        self.onRemove = onRemove
+        let s = draft.supplement
+        _name = State(initialValue: s.name)
+        _amount = State(initialValue: s.amount == s.amount.rounded() ? String(Int(s.amount)) : String(s.amount))
+        _unit = State(initialValue: s.unit)
+        _counts = State(initialValue: s.micronutrient)
+        _weekdays = State(initialValue: Set(s.weekdays))
+    }
+
+    private var parsedAmount: Double? {
+        Double(amount.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 0 ? $0 : nil }
+    }
+    private var canSave: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && parsedAmount != nil && !weekdays.isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Name", text: $name).textInputAutocapitalization(.words)
+                    HStack {
+                        Text("Amount")
+                        TextField("Amount", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    }
+                    Picker("Unit", selection: $unit) {
+                        ForEach(SupplementUnit.allCases, id: \.self) { Text($0.pickerName).tag($0) }
+                    }
+                    .pickerStyle(.menu)
+                    Picker("Counts As", selection: $counts) {
+                        Text("None").tag(Micronutrient?.none)
+                        ForEach(Micronutrient.allCases) { Text($0.title).tag(Optional($0)) }
+                    }
+                    .pickerStyle(.menu)
+                    if let counts, let note = SupplementMath.note(for: counts, unit: unit) {
+                        Text(note).font(.az(13)).foregroundStyle(AZColor.muted)
+                    }
+                }
+                Section("Days") {
+                    HStack(spacing: 6) {
+                        ForEach(1...7, id: \.self) { day in
+                            let on = weekdays.contains(day)
+                            Button {
+                                if on { weekdays.remove(day) } else { weekdays.insert(day) }
+                            } label: {
+                                Text(Self.letters[day - 1])
+                                    .font(.az(15, .bold))
+                                    .foregroundStyle(on ? AZColor.buttonInk : AZColor.ink)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(on ? AZColor.button : AZColor.fill, in: .rect(cornerRadius: AZRadius.tile))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(PlannedSession.weekdayNames[day - 1])
+                            .accessibilityValue(on ? "On" : "Off")
+                        }
+                    }
+                    Button("Every Day") { weekdays = Set(1...7) }.disabled(weekdays.count == 7)
+                }
+                if !draft.isNew {
+                    Section {
+                        Button("Remove", role: .destructive) {
+                            do {
+                                try onRemove()
+                                dismiss()
+                            } catch { saveFailed = true }
+                        }
+                    }
+                }
+            }
+            .navigationTitle(draft.isNew ? "New Supplement" : "Edit Supplement")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let value = parsedAmount else { return }
+                        var saved = draft.supplement
+                        saved.name = name.trimmingCharacters(in: .whitespaces)
+                        saved.amount = value
+                        saved.unit = unit
+                        saved.micronutrient = counts
+                        saved.weekdays = Supplement.normalized(weekdays)
+                        do {
+                            try onSave(saved)
+                            dismiss()
+                        } catch { saveFailed = true }
+                    }
+                    .disabled(!canSave)
+                }
+            }
+            .alert("Could Not Save Supplement", isPresented: $saveFailed) { Button("OK") {} }
+        }
+        .presentationDetents([.large])
     }
 }
 

@@ -6,6 +6,7 @@ enum Schema {
     static let tables = [
         "profile", "nutrition_target", "planned_session", "planned_exercise", "workout", "logged_set", "meal", "food_day",
         "weigh_in", "body_measurement", "div_change", "memory", "week_review", "water_log", "custom_exercise",
+        "supplement", "supplement_log",
     ]
 
     /// Tables included in a complete account snapshot. Custom foods are included for logout backup, but remain
@@ -158,7 +159,9 @@ enum Schema {
                         acknowledged_seq INTEGER NOT NULL
                     );
                     """)
-            for table in tables where !["week_review", "water_log", "custom_exercise"].contains(table) { try logChanges(to: table, db) }
+            for table in tables where !["week_review", "water_log", "custom_exercise", "supplement", "supplement_log"].contains(table) {
+                try logChanges(to: table, db)
+            }
         }
         // Additive from here on: databases already made with v1 exist on phones and bridges.
         migrator.registerMigration("v2 workout note") { db in
@@ -273,6 +276,42 @@ enum Schema {
         // triggers fire on any column.
         migrator.registerMigration("v13 meal has time") { db in
             try db.execute(sql: "ALTER TABLE meal ADD COLUMN has_time INTEGER NOT NULL DEFAULT 1")
+        }
+        // Micronutrients per serving on a custom food, as JSON. Nil when none. The sync triggers fire on any column.
+        migrator.registerMigration("v14 custom food micros") { db in
+            try db.execute(sql: "ALTER TABLE custom_food ADD COLUMN micros TEXT")
+        }
+        // A supplement checklist (D-054). Synced like the other tables. Removing a supplement sets `removed`, and
+        // unticking one sets `taken` to 0: nothing is deleted.
+        migrator.registerMigration("v15 supplements") { db in
+            try db.execute(
+                sql: """
+                    CREATE TABLE supplement (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        name TEXT NOT NULL,
+                        amount REAL NOT NULL,
+                        unit TEXT NOT NULL,
+                        weekdays TEXT NOT NULL,
+                        created_at TEXT NOT NULL,
+                        removed INTEGER NOT NULL,
+                        micronutrient TEXT
+                    );
+                    CREATE TABLE supplement_log (
+                        id TEXT PRIMARY KEY NOT NULL,
+                        supplement_id TEXT NOT NULL,
+                        day TEXT NOT NULL,
+                        taken INTEGER NOT NULL,
+                        at TEXT NOT NULL
+                    );
+                    CREATE UNIQUE INDEX supplement_log_day ON supplement_log(supplement_id, day);
+                    """)
+            try logChanges(to: "supplement", db)
+            try logChanges(to: "supplement_log", db)
+        }
+        // The brand of a logged food, shown next to its time. Nil for older foods and for photo, quick-add and described
+        // ones. The sync triggers fire on any column.
+        migrator.registerMigration("v16 meal brand") { db in
+            try db.execute(sql: "ALTER TABLE meal ADD COLUMN brand TEXT")
         }
         return migrator
     }
