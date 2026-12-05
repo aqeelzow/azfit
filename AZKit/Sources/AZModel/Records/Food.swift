@@ -48,6 +48,7 @@ public enum Micronutrient: String, Codable, Sendable, CaseIterable, Identifiable
     case vitaminA = "vitamin_a"
     case vitaminC = "vitamin_c"
     case vitaminD = "vitamin_d"
+    case caffeine
 
     public var id: String { rawValue }
 
@@ -65,6 +66,7 @@ public enum Micronutrient: String, Codable, Sendable, CaseIterable, Identifiable
         case .vitaminA: "Vitamin A"
         case .vitaminC: "Vitamin C"
         case .vitaminD: "Vitamin D"
+        case .caffeine: "Caffeine"
         }
     }
 
@@ -92,11 +94,12 @@ public enum Micronutrient: String, Codable, Sendable, CaseIterable, Identifiable
         case .vitaminA: 900
         case .vitaminC: 90
         case .vitaminD: 20
+        case .caffeine: 400
         }
     }
 
-    /// Less is better: sugar, saturated fat, sodium, cholesterol.
-    public var isLimit: Bool { [.sugar, .saturatedFat, .sodium, .cholesterol].contains(self) }
+    /// Less is better: sugar, saturated fat, sodium, cholesterol, caffeine (400 mg is the usual adult ceiling).
+    public var isLimit: Bool { [.sugar, .saturatedFat, .sodium, .cholesterol, .caffeine].contains(self) }
 
     /// Open Food Facts' name for it. Its values are in grams.
     public var foodFactsKey: String {
@@ -117,6 +120,12 @@ public enum Micronutrient: String, Codable, Sendable, CaseIterable, Identifiable
         case "µg": 1_000_000
         default: 1
         }
+    }
+
+    /// The short list Eat shows by default: six staples, plus caffeine when `micros` has any.
+    public static func defaultList(including micros: [String: Double]) -> [Micronutrient] {
+        let staples: [Micronutrient] = [.fiber, .sugar, .sodium, .potassium, .calcium, .iron]
+        return (micros[Micronutrient.caffeine.rawValue] ?? 0) > 0 ? staples + [.caffeine] : staples
     }
 
     /// Totals of logged amounts, keyed by `rawValue`, the way meals store them.

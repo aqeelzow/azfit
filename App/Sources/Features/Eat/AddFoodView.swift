@@ -196,12 +196,12 @@ struct AddFoodView: View {
     private func recentRow(_ recent: RecentMeal) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(recent.meal.displayName).font(.az(16, .bold)).lineLimit(1)
+                Text(recent.meal.fullDisplayName).font(.az(16, .bold)).lineLimit(1)
                 Text("\(Int(recent.meal.kcal.rounded()).grouped) kcal · \(DescribeMealView.macros(recent.meal))")
                     .font(.az(13.5)).foregroundStyle(AZColor.muted).monospacedDigit().lineLimit(1)
             }
             Spacer(minLength: 8)
-            IconButton(systemImage: "plus", label: "Add \(recent.meal.displayName) to \(slot.title)", size: 38) { log(recent.meal) }
+            IconButton(systemImage: "plus", label: "Add \(recent.meal.fullDisplayName) to \(slot.title)", size: 38) { log(recent.meal) }
         }
         .frame(minHeight: 60)
         .accessibilityElement(children: .combine)

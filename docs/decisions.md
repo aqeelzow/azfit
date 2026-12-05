@@ -336,6 +336,30 @@ Every cold launch: the accent colour grows from the middle as a rounded square (
 - **Micronutrients.** A taken supplement with a Counts As nutrient adds to that day's totals (`SupplementMath` converts g, mg, µg and vitamin D IU, where 40 IU is 1 µg). Vitamin A in IU, and capsules, tablets, scoops and ml, count nothing, and the form says so. The Micronutrients note reads "From 2 of 3 foods and 1 supplement".
 - **Brand.** `meal.brand` (migration v16, null when unset and left out of sync when null). Set from the food's brand when a database, barcode or custom food is logged; photo, quick-add and described meals have none. The row's second line is the time, then the brand ("2:35 PM · Brand"); with no time the brand leads. Older foods are not backfilled.
 
+### D-055 Each macro has its own color, and amounts leave food names
+
+- **Colors.** Protein is blue (`AZColor.protein`), carbs teal (`AZColor.carbs`), fat pink (`AZColor.fat`). Protein no longer borrows the accent purple, so the three never look alike. A micronutrient limit's bar keeps the old lavender as `AZColor.limit`. No yellow (D-013).
+- **Amounts.** A logged food's stored name keeps its amount ("Basmati Rice, 175 g"), but rows show the name alone and put the amount after the time ("21:20 · 175 g · Tesco"). A bare count reads as servings ("1 serving"). Edit Food shows "Amount (g)" for gram amounts and scales by it.
+- **Edit Food** can add or change a logged food's micronutrients. Typed values replace the label's; clearing them all leaves the food with none.
+- **Meal breakdown.** Tapping a meal's heading on Eat opens its calories, macros against the day's targets, micronutrients and foods.
+
+### D-056 Micronutrient sources sheet and caffeine
+
+- **Note.** The Micronutrients note reads "6/7 foods · 1/2 supplements": foods with micronutrients over foods logged, supplements that count over supplements taken. A part with nothing is left out. Tapping it opens a sheet of what isn't counting and why (`MealMath.coverage`): foods with no micronutrients ("Quick add", "Photo estimate", "No label data"; tapping one opens Edit Food) and taken supplements that can't count (no Counts As, capsules, tablets, scoops or ml, vitamin A in IU), plus a line on what does.
+- **Caffeine** is a micronutrient (mg, a limit, daily value 400). Open Food Facts reports grams, so it is stored as grams times 1000. The Caffeine and Coffee (95 mg) catalog entries count as caffeine. It joins the short Eat list on days with any caffeine.
+- **Half-life.** Each intake decays by `0.5^(hours / 5)` (`CaffeineMath`). Timed foods use their log time; a taken supplement uses when it was ticked (`supplement_log.at`, no migration). Foods without a time are left out and the line says so. Eat shows "About 120 mg in you now · under 50 mg by 22:40" on today only, refreshed each minute. 50 mg is the sleep-friendly line.
+
+### D-057 Caffeine chart
+
+- Tapping the caffeine row opens a sheet with the day's total against 400 mg, the current amount, a Swift Charts curve sampled every 10 minutes from the earlier of the first intake and 6:00 to midnight, the 50 mg line, a "now" rule on today, a tick at each intake and the intake list (untimed foods listed apart, not in the chart). Yesterday's intakes decay into the day. Colour is `AZColor.caffeine`.
+
+### D-058 Supplement reminders
+
+**Accepted** (2026-12-05).
+- **Storage.** `supplement.remind_minute` (migration v17), minutes after midnight, null for no reminder. Null is left out when sending and filled on receive, so a peer on an older build keeps working until a reminder is set. The Mac Bridge shares AZKit, so it needs a rebuild to accept the column.
+- **Notifications.** Local, one repeating calendar notification per supplement per weekday, identifier `supplement.<id>.<weekday>` (the app's Monday = 1). `SupplementReminders` maps weekdays to `Calendar`'s Sunday = 1. The app diffs against pending requests after any change, at launch and after a sync pulls rows. Permission is asked when a reminder is first turned on; if denied the form says so and links to Settings.
+- **Not done.** A supplement already ticked today is still notified (repeating triggers can't know), and there is no "Mark Taken" action (the app has no notification delegate).
+
 ## Open questions
 
 1. Bridge distribution: notarized download, or Mac App Store (sandboxing conflicts with running `claude`, so probably download).

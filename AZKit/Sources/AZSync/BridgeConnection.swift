@@ -44,6 +44,8 @@ public final class BridgeConnection {
 
     /// The phone's database. Set it and every connection starts with a sync, and `ask` sends whose data it is.
     @ObservationIgnored public var store: AZStore?
+    /// Called after a sync brought in rows from the Mac, so the app can refresh what depends on them.
+    @ObservationIgnored public var onPulled: (() -> Void)?
     /// Set while a logout clears this phone: nothing syncs until it's lifted.
     public private(set) var syncPaused = false
     /// When the last sync finished.
@@ -191,6 +193,8 @@ public final class BridgeConnection {
     public func sync() async throws {
         guard !syncPaused, let store, let person = try store.profile()?.id else { return }
         var more = true
+        var pulled = false
+        defer { if pulled { onPulled?() } }
         while more {
             let batch = try store.outgoingChanges(to: Self.bridgePeer, customFoods: bridgeTakesCustomFoods)
             let since = try store.receivedSeq(from: Self.bridgePeer)
@@ -198,6 +202,7 @@ public final class BridgeConnection {
                 throw BridgeLink.Failure.disconnected("The bridge didn't sync.")
             }
             try store.apply(pull.batch, from: Self.bridgePeer)
+            if !pull.batch.rows.isEmpty { pulled = true }
             try store.setAcknowledged(pull.received, by: Self.bridgePeer)
             more = batch.more || pull.batch.more
         }

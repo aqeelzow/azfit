@@ -313,6 +313,11 @@ enum Schema {
         migrator.registerMigration("v16 meal brand") { db in
             try db.execute(sql: "ALTER TABLE meal ADD COLUMN brand TEXT")
         }
+        // When to remind the person to take a supplement, in minutes after midnight. Nil: no reminder (D-058). The sync
+        // triggers fire on any column.
+        migrator.registerMigration("v17 supplement reminder") { db in
+            try db.execute(sql: "ALTER TABLE supplement ADD COLUMN remind_minute INTEGER")
+        }
         return migrator
     }
 

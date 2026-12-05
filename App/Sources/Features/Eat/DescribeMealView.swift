@@ -111,7 +111,7 @@ struct DescribeMealView: View {
         } label: {
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(recent.meal.displayName).font(.az(16, .bold)).lineLimit(1)
+                    Text(recent.meal.fullDisplayName).font(.az(16, .bold)).lineLimit(1)
                     Text(Self.macros(recent.meal)).font(.az(14)).foregroundStyle(AZColor.muted).monospacedDigit()
                 }
                 Spacer(minLength: 8)
@@ -129,7 +129,7 @@ struct DescribeMealView: View {
     }
 
     private func fill(_ meal: Meal) {
-        name = meal.displayName
+        name = meal.fullDisplayName
         kcal = "\(Int(meal.kcal.rounded()))"
         protein = Self.trimmed(meal.proteinG)
         carbs = Self.trimmed(meal.carbsG)

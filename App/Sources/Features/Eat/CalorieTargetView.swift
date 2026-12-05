@@ -123,7 +123,7 @@ struct CalorieTargetView: View {
     private func macros(_ t: DailyTargets) -> some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
-                tile("Protein", t.proteinG.map { "\($0) g" }, color: AZColor.accent)
+                tile("Protein", t.proteinG.map { "\($0) g" }, color: AZColor.protein)
                 tile("Carbs", t.carbsG.map { "\($0) g" }, color: AZColor.carbs)
                 tile("Fat", t.fatG.map { "\($0) g" }, color: AZColor.fat)
             }

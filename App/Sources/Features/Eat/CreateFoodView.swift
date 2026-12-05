@@ -25,7 +25,6 @@ struct CreateFoodView: View {
 
     private enum Field: Hashable {
         case name, brand, serving, kcal, protein, carbs, fat
-        case micro(Micronutrient)
     }
 
     var body: some View {
@@ -49,7 +48,8 @@ struct CreateFoodView: View {
                         entry("Carbs (g)", text: $carbs, prompt: "0", field: .carbs)
                         entry("Fat (g)", text: $fat, prompt: "0", field: .fat)
                     }
-                    microsSection
+                    MicronutrientFields(values: $micros, isOpen: $microsOpen)
+                        .onChange(of: micros) { problem = nil }
                     if let problem {
                         Text(problem).font(.az(14)).foregroundStyle(AZColor.muted)
                     }
@@ -71,32 +71,6 @@ struct CreateFoodView: View {
         }
         .azScreen()
         .onAppear { focus = .name }
-    }
-
-    private var microsSection: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Button {
-                withAnimation { microsOpen.toggle() }
-            } label: {
-                HStack {
-                    Text("Add Micronutrients").font(.az(16, .semibold))
-                    Spacer()
-                    Image(systemName: microsOpen ? "chevron.up" : "chevron.down")
-                }
-                .foregroundStyle(AZColor.ink)
-                .padding(.horizontal, 16)
-                .frame(height: 54)
-                .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            if microsOpen {
-                ForEach(Micronutrient.allCases) { micro in
-                    entry(
-                        "\(micro.title) (\(micro.unit))",
-                        text: Binding(get: { micros[micro] ?? "" }, set: { micros[micro] = $0 }), prompt: "0", field: .micro(micro))
-                }
-            }
-        }
     }
 
     /// The micronutrients typed, or nil when none were.
@@ -156,6 +130,52 @@ struct CreateFoodView: View {
             router.replaceTop(with: .food(food.food, slot))
         } catch {
             problem = "Couldn't save it: \(error.localizedDescription)"
+        }
+    }
+}
+
+/// A collapsible row that opens one field per micronutrient. Shared by Create Food and Edit Food.
+struct MicronutrientFields: View {
+    @Binding var values: [Micronutrient: String]
+    @Binding var isOpen: Bool
+    var title = "Add Micronutrients"
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Button {
+                withAnimation { isOpen.toggle() }
+            } label: {
+                HStack {
+                    Text(title).font(.az(16, .semibold))
+                    Spacer()
+                    Image(systemName: isOpen ? "chevron.up" : "chevron.down")
+                }
+                .foregroundStyle(AZColor.ink)
+                .padding(.horizontal, 16)
+                .frame(height: 54)
+                .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            if isOpen {
+                ForEach(Micronutrient.allCases) { micro in
+                    VStack(alignment: .leading, spacing: 7) {
+                        SectionLabel(text: "\(micro.title) (\(micro.unit))")
+                        TextField(
+                            "", text: Binding(get: { values[micro] ?? "" }, set: { values[micro] = $0 }),
+                            prompt: Text("0").foregroundStyle(AZColor.faint)
+                        )
+                        .font(.az(17, .semibold))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .keyboardType(.decimalPad)
+                        .textInputAutocapitalization(.never)
+                        .padding(.horizontal, 16)
+                        .frame(height: 54)
+                        .background(AZColor.fill, in: .rect(cornerRadius: 16, style: .continuous))
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         }
     }
 }

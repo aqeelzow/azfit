@@ -114,6 +114,9 @@ public struct FoodSummary: Sendable, Equatable {
     public var mealsWithMicros = 0
     /// Taken supplements that counted toward `micros` (already included in it).
     public var supplementsCounted = 0
+    /// The supplements ticked as taken that day, with the time each was ticked.
+    public var takenSupplements: [TakenSupplement] = []
+    public var supplementsTaken: Int { takenSupplements.count }
     /// The person said this is everything they ate (`FoodDay.complete`).
     public var dayComplete: Bool?
     public var waterMl = 0.0
@@ -130,7 +133,8 @@ public struct FoodSummary: Sendable, Equatable {
     public static func == (a: Self, b: Self) -> Bool {
         a.targetKcal == b.targetKcal && a.targetByDiv == b.targetByDiv && a.eatenKcal == b.eatenKcal && a.eaten == b.eaten
             && a.targets?.protein == b.targets?.protein && a.targets?.carbs == b.targets?.carbs && a.targets?.fat == b.targets?.fat
-            && a.meals == b.meals && a.micros == b.micros && a.supplementsCounted == b.supplementsCounted && a.dayComplete == b.dayComplete
+            && a.meals == b.meals && a.micros == b.micros && a.supplementsCounted == b.supplementsCounted
+            && a.takenSupplements == b.takenSupplements && a.dayComplete == b.dayComplete
             && a.waterMl == b.waterMl
             && a.waterGoalMl == b.waterGoalMl
     }
@@ -392,6 +396,7 @@ extension AZStore {
             eaten: eaten, targets: targets, meals: meals,
             micros: Micronutrient.total(meals.map(\.micros) + [supplements.micros]),
             mealsWithMicros: meals.count { $0.micros != nil }, supplementsCounted: supplements.counted,
+            takenSupplements: try takenSupplements(on: day),
             dayComplete: try writer.read { db in try FoodDay.fetchOne(db, key: day)?.complete }, waterMl: try water(on: day),
             waterGoalMl: target?.waterMl.map(Double.init) ?? Targets.waterMl(weightKg: weight),
             microGoals: Self.microGoals(target))
