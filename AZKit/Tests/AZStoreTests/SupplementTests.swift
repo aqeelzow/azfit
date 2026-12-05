@@ -88,4 +88,31 @@ import Testing
         try store.setTaken(d3.id, day: monday, taken: false)
         #expect(try store.food(on: monday).micros["vitamin_d"] == nil)
     }
+
+    @Test func takenSupplementsCarryTheTimeTheyWereTicked() throws {
+        let store = try AZStore.inMemory()
+        let coffee = Supplement(name: "Coffee", amount: 95, unit: .mg, micronutrient: .caffeine)
+        try store.saveSupplement(coffee)
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.setTaken(coffee.id, day: monday, taken: true, at: time)
+        let food = try store.food(on: monday)
+        #expect(food.supplementsTaken == 1 && food.takenSupplements[0].at == time)
+        #expect(food.micros["caffeine"] == 95)
+    }
+
+    @Test func reminderTimeSyncsAndNullIsLeftOut() throws {
+        let phone = try AZStore.inMemory()
+        let bridge = try AZStore.inMemory()
+        let none = Supplement(name: "Zinc", amount: 15, unit: .mg)
+        let timed = Supplement(name: "Creatine", amount: 5, unit: .g, remindMinute: 480)
+        try phone.saveSupplement(none)
+        try phone.saveSupplement(timed)
+        let batch = try phone.changes(after: 0)
+        let rows = batch.rows.filter { $0.table == "supplement" }
+        #expect(rows.first { $0.id == none.id.uuidString.lowercased() }?.columns?.contains { $0.name == "remind_minute" } == false)
+        #expect(rows.first { $0.id == timed.id.uuidString.lowercased() }?.columns?.contains { $0.name == "remind_minute" } == true)
+        try bridge.apply(batch, from: "phone")
+        let copy = try bridge.supplements()
+        #expect(copy.first { $0.name == "Creatine" }?.remindMinute == 480 && copy.first { $0.name == "Zinc" }?.remindMinute == nil)
+    }
 }

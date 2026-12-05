@@ -64,10 +64,11 @@ public enum MealMath {
 
     /// A logged meal after the person edits it. `servings` scales the calories, macros and micronutrients (1 bagel to 2);
     /// calories or macros typed directly win over that. A photo estimate's range scales with the calories. Nil when the
-    /// name is empty or a number is negative or past what one meal could be.
+    /// name is empty or a number is negative or past what one meal could be. `micros`, when given, replaces the scaled
+    /// micronutrients: `.some(nil)` clears them, and a negative value makes the edit nil.
     public static func editedMeal(
         _ meal: Meal, name: String, servings: Double, kcal: Double, proteinG: Double, carbsG: Double, fatG: Double, slot: Meal.Slot,
-        at: Date, hasTime: Bool? = nil
+        at: Date, hasTime: Bool? = nil, micros: [String: Double]?? = nil
     ) -> Meal? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, servings > 0, servings <= 50, kcal <= maxTypedKcal, [kcal, proteinG, carbsG, fatG].allSatisfy({ $0 >= 0 })
@@ -87,8 +88,28 @@ public enum MealMath {
             result.kcalLow = meal.kcalLow.map { $0 * kcal / meal.kcal }
             result.kcalHigh = meal.kcalHigh.map { $0 * kcal / meal.kcal }
         }
-        result.micros = meal.micros?.mapValues { $0 * servings }
+        if let micros {
+            guard (micros ?? [:]).values.allSatisfy({ $0 >= 0 }) else { return nil }
+            result.micros = micros
+        } else {
+            result.micros = meal.micros?.mapValues { $0 * servings }
+        }
         return result
+    }
+
+    /// A meal logged by grams after the person edits the base name and the grams. Calories, macros and micronutrients
+    /// scale by newGrams / originalGrams, and the name is stored as "<base name>, <grams> g". Nil when the meal has no
+    /// gram portion, or the name or grams are invalid.
+    public static func editedGramMeal(
+        _ meal: Meal, baseName: String, grams: Double, slot: Meal.Slot, at: Date, hasTime: Bool? = nil,
+        micros: [String: Double]?? = nil
+    ) -> Meal? {
+        guard let original = meal.gramPortion, grams > 0 else { return nil }
+        let factor = grams / original
+        let scaled = scaled(meal, servings: factor)
+        return editedMeal(
+            meal, name: Meal.name(base: baseName, grams: grams), servings: factor, kcal: scaled.kcal, proteinG: scaled.proteinG,
+            carbsG: scaled.carbsG, fatG: scaled.fatG, slot: slot, at: at, hasTime: hasTime, micros: micros)
     }
 
     /// What a meal's calories and macros become at `servings` times the logged amount: (kcal, protein, carbs, fat).

@@ -43,8 +43,41 @@ public enum FoodName {
 }
 
 extension Meal {
-    /// The name in Title Case, for meals saved before names were stored that way.
-    public var displayName: String { FoodName.title(name) }
+    /// The name in Title Case, without its portion ("Lamb Spiedini, 260 g" is "Lamb Spiedini"). Use `name` for
+    /// anything stored or sent to Div or the Bridge.
+    public var displayName: String { FoodName.title(baseName) }
+
+    /// The whole name with its portion, in Title Case.
+    public var fullDisplayName: String { FoodName.title(name) }
+
+    /// The amount after the last ", " when it starts with a digit: "175 g", "1 container", "1.5 servings", "1".
+    public var portion: String? { Self.splitPortion(name)?.portion }
+
+    /// The grams when the portion is a gram amount ("260 g", "260g", "12.5 g"), else nil.
+    public var gramPortion: Double? {
+        guard let portion, let match = portion.wholeMatch(of: /(\d+(?:\.\d+)?)\s*[gG]/), let grams = Double(match.1), grams > 0
+        else { return nil }
+        return grams
+    }
+
+    /// The name without its portion, or the whole name when it has none.
+    public var baseName: String { Self.splitPortion(name)?.base ?? name }
+
+    /// "Lamb Spiedini, 260 g": how a gram amount is stored in the name.
+    public static func name(base: String, grams: Double) -> String { name(base: base, portion: "\(Food.trim(grams)) g") }
+
+    /// "Coconut Water, 1 container": the name with its portion suffix, or just the name when there is no portion.
+    public static func name(base: String, portion: String?) -> String {
+        let base = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let portion, !portion.isEmpty else { return base }
+        return "\(base), \(portion)"
+    }
+
+    private static func splitPortion(_ name: String) -> (base: String, portion: String)? {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = name.wholeMatch(of: /(.*\S)\s*,\s*(\d.*)/) else { return nil }
+        return (String(match.1), String(match.2).trimmingCharacters(in: .whitespaces))
+    }
 }
 
 extension Food {

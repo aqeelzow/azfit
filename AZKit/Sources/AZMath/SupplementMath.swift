@@ -37,4 +37,16 @@ public enum SupplementMath {
         let units = micro == .vitaminD ? "g, mg, \u{00B5}g or IU" : "g, mg or \u{00B5}g"
         return "Set the amount in \(units) to count it toward \(micro.title)."
     }
+
+    /// Why a supplement adds nothing to the micronutrient totals, or nil when it counts.
+    public static func whyNotCounted(_ supplement: Supplement) -> String? {
+        guard let micro = supplement.micronutrient else { return "No Counts As set" }
+        guard supplement.amount.isFinite, supplement.amount > 0 else { return "No amount set" }
+        guard amount(of: micro, in: supplement.amount, unit: supplement.unit) == nil else { return nil }
+        switch supplement.unit {
+        case .capsule, .tablet, .scoop, .ml: return "Measured in \(supplement.unit.label(for: 2)), not an amount"
+        case .iu: return "\(micro.title) in IU can't be converted"
+        case .g, .mg, .mcg: return nil
+        }
+    }
 }

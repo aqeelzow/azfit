@@ -40,9 +40,14 @@ enum AZColor {
     static let button = Color(light: 0x1D1B22, dark: 0xF3F1F7)
     static let buttonInk = Color(light: 0xFFFFFF, dark: 0x111015)
 
-    /// Macro colors. Protein uses `accent`.
-    static let carbs = Color(light: 0xB7A4FF, dark: 0x6F5BD6)
+    /// Macro colors, one each: blue protein, teal carbs, pink fat (D-055).
+    static let protein = Color(light: 0x4F6FF0, dark: 0x7A92FF)
+    static let carbs = Color(light: 0x14A894, dark: 0x3FD0B6)
     static let fat = Color(light: 0xFF8FB1, dark: 0xFF9CBB)
+    /// A micronutrient to keep under (sodium, sugar), before it goes over.
+    static let limit = Color(light: 0xB7A4FF, dark: 0x6F5BD6)
+    /// The caffeine curve and ticks (a coffee brown, not yellow).
+    static let caffeine = Color(light: 0x9A5B34, dark: 0xD08A5C)
     /// Water on Eat.
     static let water = Color(light: 0x4FA3F7, dark: 0x6BB6FF)
 

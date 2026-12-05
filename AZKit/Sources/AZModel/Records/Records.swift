@@ -410,6 +410,14 @@ extension Meal {
     public func detail(time: (Date) -> String) -> String {
         var parts: [String] = []
         if hasTime { parts.append(time(at)) }
+        if let portion {
+            // A bare count ("1", "1.5") is servings.
+            if let count = Double(portion) {
+                parts.append("\(portion) \(count == 1 ? "serving" : "servings")")
+            } else {
+                parts.append(portion)
+            }
+        }
         if let brand, !brand.isEmpty { parts.append(brand) }
         if let kcalLow, let kcalHigh, kcal > 0 {
             parts.append("estimate ±\(Int(((kcalHigh - kcalLow) / 2 / kcal * 100).rounded()))%")

@@ -149,6 +149,7 @@ extension AZStore {
             !(table == "planned_exercise" && $0 == "target_rir" && row[$0] as DatabaseValue == .null)
                 && !(table == "meal" && $0 == "has_time" && row[$0] as DatabaseValue == 1.databaseValue)
                 && !(table == "meal" && $0 == "brand" && row[$0] as DatabaseValue == .null)
+                && !(table == "supplement" && $0 == "remind_minute" && row[$0] as DatabaseValue == .null)
                 && !(table == "custom_food" && $0 == "micros" && row[$0] as DatabaseValue == .null)
         }
         return SyncRow(table: table, id: id, columns: names.map { SyncColumn($0, SyncValue(row[$0] as DatabaseValue)) })
@@ -178,6 +179,10 @@ extension AZStore {
             // A meal without a brand has none.
             if row.table == "meal", known.contains("brand"), !all.contains(where: { $0.name == "brand" }) {
                 all.append(SyncColumn("brand", .null))
+            }
+            // A supplement without a reminder time has none.
+            if row.table == "supplement", known.contains("remind_minute"), !all.contains(where: { $0.name == "remind_minute" }) {
+                all.append(SyncColumn("remind_minute", .null))
             }
             // And a custom food without micros has none.
             if row.table == "custom_food", known.contains("micros"), !all.contains(where: { $0.name == "micros" }) {
