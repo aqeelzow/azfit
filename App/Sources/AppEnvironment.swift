@@ -47,6 +47,12 @@ final class AppEnvironment {
         try? store.fillMissingTarget(today: Day.string(.now))
         profile = try? store.profile()
         chat.onChange = { [weak self] in self?.changed() }
+        // Rows from the Mac (or a supplement edited on another phone) can change the reminders.
+        bridge.onPulled = { [weak self] in
+            self?.revision += 1
+            self?.rescheduleSupplementReminders()
+        }
+        rescheduleSupplementReminders()
         // Asked the first time Div is messaged, when the reason is obvious.
         chat.onSend = { Task { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) } }
         chat.onReply = { [weak self] reply in self?.notifyIfAway(title: "Div", body: reply) }
@@ -139,7 +145,45 @@ final class AppEnvironment {
         profile = try? store.profile()
         revision += 1
         WidgetSync.update(self)
+        rescheduleSupplementReminders()
         Task { try? await bridge.sync() }
+    }
+
+    /// Makes the pending supplement notifications match the supplements: one repeating weekly notification per weekday
+    /// of each supplement with a reminder time. Only what differs is removed or added. It doesn't skip a supplement
+    /// already ticked today (repeating triggers can't know).
+    func rescheduleSupplementReminders() {
+        let wanted: [(trigger: ReminderTrigger, supplement: Supplement)] = ((try? store.supplements()) ?? []).flatMap { s in
+            SupplementReminders.triggers(for: s).map { ($0, s) }
+        }
+        Task {
+            let center = UNUserNotificationCenter.current()
+            let pending = await center.pendingNotificationRequests()
+            let ours = pending.filter { $0.identifier.hasPrefix(SupplementReminders.identifierPrefix) }
+            let wantedIDs = Set(wanted.map(\.trigger.identifier))
+            center.removePendingNotificationRequests(withIdentifiers: ours.map(\.identifier).filter { !wantedIDs.contains($0) })
+            for (trigger, supplement) in wanted {
+                let text = SupplementReminders.content(for: supplement)
+                var parts = DateComponents()
+                parts.weekday = trigger.weekday
+                parts.hour = trigger.hour
+                parts.minute = trigger.minute
+                if let existing = ours.first(where: { $0.identifier == trigger.identifier }),
+                    let calendar = existing.trigger as? UNCalendarNotificationTrigger,
+                    calendar.dateComponents == parts, existing.content.title == text.title, existing.content.body == text.body
+                {
+                    continue
+                }
+                let content = UNMutableNotificationContent()
+                content.title = text.title
+                content.body = text.body
+                content.sound = .default
+                let request = UNNotificationRequest(
+                    identifier: trigger.identifier, content: content,
+                    trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: true))
+                try? await center.add(request)
+            }
+        }
     }
 
     /// Reads new weigh-ins from Apple Health, when connected, and refreshes the screens if any came in.

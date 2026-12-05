@@ -56,13 +56,20 @@ extension AZStore {
         }
     }
 
+    /// The supplements taken on a day, each with when it was ticked.
+    public func takenSupplements(on day: String) throws -> [TakenSupplement] {
+        let due = try supplementsDue(on: day).filter(\.taken).map(\.supplement)
+        let logs = try writer.read { db in try SupplementLog.filter(Column("day") == day).fetchAll(db) }
+        let times = Dictionary(logs.filter(\.taken).map { ($0.supplementID, $0.at) }, uniquingKeysWith: { $1 })
+        return due.map { TakenSupplement(supplement: $0, at: times[$0.id] ?? .now) }
+    }
+
     /// What the supplements taken on a day add to its micronutrient totals, and how many of them counted. Removed
     /// supplements count on the days they were taken. Untaken ones, and ones in units that can't convert, add nothing.
     func supplementMicros(on day: String) throws -> (micros: [String: Double], counted: Int) {
-        let taken = try supplementsDue(on: day).filter(\.taken).map(\.supplement)
         var micros: [String: Double] = [:]
         var counted = 0
-        for supplement in taken {
+        for supplement in try takenSupplements(on: day).map(\.supplement) {
             guard let micro = supplement.micronutrient,
                 let amount = SupplementMath.amount(of: micro, in: supplement.amount, unit: supplement.unit)
             else { continue }

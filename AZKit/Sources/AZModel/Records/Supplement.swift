@@ -43,11 +43,14 @@ public struct Supplement: Codable, Sendable, Equatable, Identifiable {
     public var removed: Bool
     /// The micronutrient it counts toward on the Eat page ("Counts As"), when it is one nutrient. Nil: none.
     public var micronutrient: Micronutrient?
+    /// When to remind the person to take it, in minutes after midnight (8:00 is 480), on its weekdays. Nil: no reminder.
+    public var remindMinute: Int?
 
     public init(
         id: UUID = UUID(), name: String, amount: Double, unit: SupplementUnit, weekdays: Set<Int> = Set(1...7),
-        createdAt: Date = .now, removed: Bool = false, micronutrient: Micronutrient? = nil
+        createdAt: Date = .now, removed: Bool = false, micronutrient: Micronutrient? = nil, remindMinute: Int? = nil
     ) {
+        self.remindMinute = remindMinute
         self.id = id
         self.name = name
         self.amount = amount
@@ -84,6 +87,17 @@ public struct SupplementLog: Codable, Sendable, Equatable, Identifiable {
         self.supplementID = supplementID
         self.day = day
         self.taken = taken
+        self.at = at
+    }
+}
+
+/// A supplement ticked as taken on a day, with when it was ticked.
+public struct TakenSupplement: Sendable, Equatable {
+    public var supplement: Supplement
+    public var at: Date
+
+    public init(supplement: Supplement, at: Date) {
+        self.supplement = supplement
         self.at = at
     }
 }
@@ -127,7 +141,8 @@ public enum SupplementCatalog {
         .init("Melatonin", 3, .mg, aliases: ["sleep"]),
         .init("Probiotic", 1, .capsule, aliases: ["probiotics"]),
         .init("Collagen", 10, .g, aliases: ["collagen peptides"]),
-        .init("Caffeine", 200, .mg, aliases: ["caffeine pill"]),
+        .init("Caffeine", 200, .mg, aliases: ["caffeine pill"], counts: .caffeine),
+        .init("Coffee", 95, .mg, aliases: ["cup of coffee", "caffeine"], counts: .caffeine),
         .init("Protein Powder", 1, .scoop, aliases: ["whey", "protein"]),
         .init("Beta-Alanine", 3, .g, aliases: ["beta alanine"]),
         .init("Citrulline", 6, .g, aliases: ["l-citrulline", "citrulline malate"]),
